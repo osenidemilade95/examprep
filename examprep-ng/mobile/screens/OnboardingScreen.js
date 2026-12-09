@@ -20,7 +20,7 @@ const err = (e, fallback) => e?.response?.data?.error?.message || fallback;
 const GOALS = ['Improve my understanding', 'Pass my exam', 'Practice daily', 'Build confidence'];
 const TIMES = ['15 min', '30 min', '1 hour', '2+ hours'];
 
-export default function OnboardingScreen({ navigation }) {
+export default function OnboardingScreen({ navigation, route }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const { refreshUser, logout } = useContext(AuthContext);
   const [step, setStep] = useState('exam'); // exam | subjects | prefs | success
@@ -177,6 +177,9 @@ export default function OnboardingScreen({ navigation }) {
             <TouchableOpacity style={styles.retry} onPress={() => { setMessage(''); setAttempt((v) => v + 1); }}><Text style={styles.retryText}>Retry exams</Text></TouchableOpacity>
           ) : null}
           <FigmaButton title="Continue" onPress={() => examId ? setStep('subjects') : setMessage('Choose an exam to continue.')} style={{ marginTop: 24 }} />
+          {route.params?.fromSettings ? (
+            <TouchableOpacity style={styles.secondaryLink} onPress={() => navigation.goBack()}><Text style={styles.secondaryText}>Back</Text></TouchableOpacity>
+          ) : null}
         </>
       )}
 

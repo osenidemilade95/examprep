@@ -76,7 +76,14 @@ export default function PracticeScreen({ route, navigation }) {
 
   useEffect(() => {
     if (!examId) return;
-    catalogAPI.subjects(examId).then((res) => setSubjects(unwrapList(res, 'subjects'))).catch(() => setSubjects([]));
+    catalogAPI.subjects(examId).then((res) => {
+      const list = unwrapList(res, 'subjects');
+      setSubjects(list);
+      if (!assignmentMode && !params.subjectId) {
+        const english = list.find((s) => String(s.name || s.code || '').toLowerCase().includes('english'));
+        if (english) setSubjectId((cur) => cur || english._id);
+      }
+    }).catch(() => setSubjects([]));
   }, [examId]);
 
   useEffect(() => {

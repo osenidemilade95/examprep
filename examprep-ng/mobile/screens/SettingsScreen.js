@@ -139,6 +139,7 @@ export default function SettingsScreen({ navigation }) {
         <Row label="Progress" sublabel="Track your learning progress" onPress={() => navigation.navigate('Progress')} />
         <Row label="Analytics" sublabel="Performance trends and scores" onPress={() => navigation.navigate('Analytics')} />
         <Row label="Syllabus" sublabel="Browse subjects and topics" onPress={() => navigation.navigate('Syllabus')} />
+        <Row label="Exam and subjects" sublabel="Change your exam or subjects (JAMB max 4)" onPress={() => navigation.navigate('Onboarding', { fromSettings: true })} />
         <Row label="Privacy policy" sublabel="How ExamPrep NG handles your data" onPress={() => navigation.navigate('PrivacyPolicy')} />
       </View>
       ) : null}
