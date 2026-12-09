@@ -12,7 +12,7 @@ import {
   Share,
 } from 'react-native';
 import { bookmarksAPI, sessionAPI, unwrap } from '../services/api';
-import { optionRows } from '../services/ui';
+import { optionRows, idOf } from '../services/ui';
 
 const CONFETTI_COLORS = ['#0866F5', '#2456D8', '#83B7FF', '#F59E0B', '#43A047', '#031D57'];
 
@@ -84,6 +84,8 @@ export default function ResultScreen({ route, navigation }) {
   const [loading, setLoading] = useState(Boolean(sessionId) || (Array.isArray(sessionIds) && sessionIds.length > 0));
   const [bookmarked, setBookmarked] = useState({});
   const [filter, setFilter] = useState('all');
+  const [retakeInfo, setRetakeInfo] = useState(null);
+  const retakeInfoRef = useRef(null);
 
   useEffect(() => {
     bookmarksAPI
@@ -117,6 +119,15 @@ export default function ResultScreen({ route, navigation }) {
         const agg = { raw_score: 0, total_questions: 0, correct: 0, wrong: 0, skipped: 0 };
         reviews.forEach((payload) => {
           if (!payload) return;
+          if (!retakeInfoRef.current) {
+            const meta = payload.session || payload.result || {};
+            retakeInfoRef.current = {
+              mode: meta.mode || payload.mode || null,
+              examId: idOf(meta.exam) || meta.exam_id || null,
+              subjectId: idOf(meta.subject) || meta.subject_id || null,
+              assignmentId: meta.assignment_id || meta.assignment?._id || meta.assignment?.id || null,
+            };
+          }
           const r = payload.result || {};
           agg.raw_score += Number(r.raw_score ?? r.correct ?? 0);
           agg.total_questions += Number(r.total_questions ?? 0);
@@ -125,6 +136,7 @@ export default function ResultScreen({ route, navigation }) {
           agg.skipped += Number(r.skipped ?? 0);
           (payload.questions || []).forEach((q) => mergedQuestions.push(q));
         });
+        if (retakeInfoRef.current) setRetakeInfo(retakeInfoRef.current);
         const computed = agg.total_questions ? Math.round((agg.raw_score / agg.total_questions) * 100) : null;
         setResult((current) => current || { ...agg, percentage: computed });
         setQuestions(mergedQuestions);
@@ -270,6 +282,22 @@ export default function ResultScreen({ route, navigation }) {
         </View>
       ))}
 
+      {retakeInfo && !retakeInfo.assignmentId ? (
+        <TouchableOpacity
+          style={[styles.button, styles.retakeBtn]}
+          activeOpacity={0.85}
+          onPress={() => {
+            if (retakeInfo.mode === 'cbt') {
+              navigation.replace('CBT', { mode: 'exam', examId: retakeInfo.examId || undefined, subjectId: retakeInfo.subjectId || undefined });
+            } else {
+              navigation.replace('Practice', { examId: retakeInfo.examId || undefined, subjectId: retakeInfo.subjectId || undefined });
+            }
+          }}
+        >
+          <Text style={styles.buttonText}>{retakeInfo.mode === 'cbt' ? 'Retake mock' : 'Practice again'}</Text>
+        </TouchableOpacity>
+      ) : null}
+
       <TouchableOpacity
         style={styles.button}
         onPress={() => navigation.navigate('Main', { screen: 'Dashboard' })}
@@ -328,5 +356,6 @@ const makeStyles = (colors) => StyleSheet.create({
   rowAction: { color: colors.brand, fontSize: 13, fontWeight: '600' },
   explanation: { color: colors.muted, fontSize: 12, fontStyle: 'italic', marginTop: 6, lineHeight: 18 },
   button: { backgroundColor: colors.primaryDark, borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 8, marginBottom: 24 },
+  retakeBtn: { backgroundColor: colors.brand, marginBottom: 10 },
   buttonText: { color: colors.white, fontWeight: '700', fontSize: 16 },
 });

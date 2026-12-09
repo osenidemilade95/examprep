@@ -1,5 +1,5 @@
-import React, { useCallback, useContext, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Animated, Easing, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthContext, useTabBarScroll } from '../App';
 import { useFocusEffect } from '@react-navigation/native';
@@ -8,10 +8,24 @@ import { fetchHistory, findRunningMock, findRunningPractice, resumeSession, aver
 import { fetchUsage, isProUser } from '../services/usageLimits';
 import { examNameOf, nameOf } from '../services/ui';
 import { radius, spacing, type, useScreenTheme } from '../theme';
+import { useEnterAnimation, useReducedMotion } from '../motion';
 import BrandMark from '../components/BrandMark';
 import ProfileAvatar from '../components/ProfileAvatar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { computeStreak, sessionDateOf, daysUntil } from '../services/streaks';
+
+function AnimFill({ pct, styles }) {
+  const reduced = useReducedMotion();
+  const v = useRef(new Animated.Value(reduced ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduced) { v.setValue(1); return undefined; }
+    const a = Animated.timing(v, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    a.start();
+    return () => a.stop();
+  }, [reduced, v]);
+  const width = v.interpolate({ inputRange: [0, 1], outputRange: ['0%', `${Math.max(0, Math.min(100, pct || 0))}%`] });
+  return <Animated.View style={[styles.fill, { width }]} />;
+}
 
 export default function DashboardScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
@@ -109,9 +123,12 @@ export default function DashboardScreen({ navigation }) {
   const firstName = (user?.full_name || user?.name || 'Student').split(' ')[0];
   const subjects = (user?.selected_subjects || []).map(nameOf).slice(0, 3).join(' · ');
   const daysLeft = daysUntil(examDate);
+  const reducedMotion = useReducedMotion();
+  const enter = useEnterAnimation(reducedMotion);
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content} onScroll={onScroll} onScrollEventThrottle={16}>
+      <Animated.View style={{ opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.navigate('Settings')} accessibilityLabel="Open your profile in Settings">
           <ProfileAvatar user={user} size={44} />
@@ -212,7 +229,7 @@ export default function DashboardScreen({ navigation }) {
         <View style={styles.streakCard}>
           <Text style={styles.streakLabel}>Overall progress</Text>
           <Text style={styles.streakValue}>{overall != null ? `${overall}%` : '—'}</Text>
-          <View style={styles.track}><View style={[styles.fill, { width: `${overall || 0}%` }]} /></View>
+          <View style={styles.track}><AnimFill pct={overall || 0} styles={styles} /></View>
           {trend ? (
             <>
               <View style={styles.barsRow}>
@@ -252,7 +269,7 @@ export default function DashboardScreen({ navigation }) {
                 <Text style={styles.subjectName}>{s.subjectName}</Text>
                 <Text style={styles.subjectPct}>{s.pct}%</Text>
               </View>
-              <View style={styles.track}><View style={[styles.fill, { width: `${s.pct}%` }]} /></View>
+              <View style={styles.track}><AnimFill pct={s.pct} styles={styles} /></View>
               <View style={styles.subjectMetaRow}>
                 <Text style={styles.streakMeta} numberOfLines={1}>{s.weakestTopicName ? `Next: ${s.weakestTopicName}` : 'Keep practising'}</Text>
                 <TouchableOpacity onPress={() => navigation.navigate('Practice', { subjectId: s.subjectId || undefined, topicId: s.weakestTopicId || undefined })}>
@@ -288,6 +305,7 @@ export default function DashboardScreen({ navigation }) {
         <Ionicons name="log-out-outline" size={16} color={colors.muted} />
         <Text style={styles.logoutText}>Log out</Text>
       </TouchableOpacity>
+      </Animated.View>
     </ScrollView>
   );
 }

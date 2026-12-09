@@ -1,7 +1,8 @@
-import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useRef } from 'react';
+import { ActivityIndicator, Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useScreenTheme } from '../theme';
+import { useReducedMotion } from '../motion';
 
 export default function FigmaButton({
   title,
@@ -17,11 +18,24 @@ export default function FigmaButton({
   const { colors, styles } = useScreenTheme(makeStyles);
   const isPrimary = variant === 'primary';
   const isSecondary = variant === 'secondary';
+  const reduced = useReducedMotion();
+  const scale = useRef(new Animated.Value(1)).current;
+  const pressIn = () => {
+    if (!reduced && !disabled && !loading) {
+      Animated.spring(scale, { toValue: 0.97, useNativeDriver: true, speed: 30, bounciness: 8 }).start();
+    }
+  };
+  const pressOut = () => {
+    Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 6 }).start();
+  };
   return (
+    <Animated.View style={[{ transform: [{ scale }] }, style]}>
     <TouchableOpacity
       testID={testID}
       activeOpacity={0.85}
       onPress={onPress}
+      onPressIn={pressIn}
+      onPressOut={pressOut}
       disabled={disabled || loading}
       style={[
         styles.base,
@@ -29,7 +43,6 @@ export default function FigmaButton({
         isSecondary && styles.secondary,
         variant === 'ghost' && styles.ghost,
         (disabled || loading) && styles.disabled,
-        style,
       ]}
     >
       {loading ? (
@@ -51,6 +64,7 @@ export default function FigmaButton({
         </View>
       )}
     </TouchableOpacity>
+    </Animated.View>
   );
 }
 
@@ -66,8 +80,8 @@ const makeStyles = (colors) =>
       borderColor: 'transparent',
     },
     primary: {
-      backgroundColor: colors.primaryDark, // Figma dark navy button fill seen on mobile screens
-      borderColor: colors.primaryDark,
+      backgroundColor: colors.brand,
+      borderColor: colors.brand,
     },
     secondary: {
       backgroundColor: colors.surface,

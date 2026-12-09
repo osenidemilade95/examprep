@@ -222,6 +222,17 @@ export default function PracticeScreen({ route, navigation }) {
     }
   };
 
+  const jumpTo = (index) => {
+    const target = questions[index];
+    if (!target) return;
+    setCurrentQ(index);
+    if (target.selected_option) {
+      setFeedback({ isCorrect: target.is_correct, correctAnswer: target.correct_option, explanation: target.explanation_text });
+    } else {
+      setFeedback(null);
+    }
+  };
+
   const nextQuestion = () => {
     if (currentQ < questions.length - 1) { setCurrentQ(currentQ + 1); setFeedback(null); }
     else completeSession();
@@ -252,6 +263,22 @@ export default function PracticeScreen({ route, navigation }) {
           </View>
           <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progress}%` }]} /></View>
           <Text style={styles.topic}>{nameOf(q.topic || pickedSubjectName || 'Practice')}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.jumpStrip} contentContainerStyle={{ gap: 6, paddingHorizontal: 2 }}>
+            {questions.map((item, index) => {
+              const active = index === currentQ;
+              const answered = Boolean(answers[item._id]);
+              return (
+                <TouchableOpacity
+                  key={item._id}
+                  style={[styles.jumpBtn, active && styles.jumpBtnActive, answered && !active && styles.jumpBtnAnswered, flags[item._id] && styles.jumpBtnFlagged]}
+                  onPress={() => jumpTo(index)}
+                  accessibilityLabel={`Go to question ${index + 1}`}
+                >
+                  <Text style={[styles.jumpBtnText, (active || answered) && styles.jumpBtnTextActive]}>{index + 1}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
 
         <ScrollView style={styles.qArea} contentContainerStyle={styles.qAreaContent}>
@@ -406,6 +433,13 @@ const makeStyles = (colors) =>
     qTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
     backBtn: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
     qCounter: { color: colors.primaryDark, fontSize: 16, fontWeight: '700' },
+  jumpStrip: { marginTop: 12 },
+  jumpBtn: { width: 38, height: 38, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  jumpBtnActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  jumpBtnAnswered: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
+  jumpBtnFlagged: { borderColor: colors.amber },
+  jumpBtnText: { color: colors.textBody, fontSize: 13, fontWeight: '700' },
+  jumpBtnTextActive: { color: colors.white },
     flagBtnActive: { backgroundColor: colors.amberSoft, borderColor: colors.amber } ,
     progressTrack: { height: 8, borderRadius: 999, backgroundColor: '#E8EEF8', overflow: 'hidden' },
     progressFill: { height: '100%', borderRadius: 999, backgroundColor: colors.brand },

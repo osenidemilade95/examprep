@@ -587,6 +587,7 @@ export default function CBTScreen({ route, navigation }) {
         </View>
         {saveError ? <Text style={styles.saveError}>{saveError}</Text> : null}
 
+        <Text style={[styles.metaText, { paddingHorizontal: 16, marginTop: 10, marginBottom: 6 }]}>Jump to question</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.navigator} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
           {questions.map((item, index) => (
             <TouchableOpacity

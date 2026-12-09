@@ -6,7 +6,7 @@ import React, {
   useRef,
   createContext,
 } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform, AppState, Modal, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Platform, AppState, Modal, ActivityIndicator, Animated, Easing } from 'react-native';
 import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -121,6 +121,15 @@ function MainTabs() {
   // Focus Mode hides the tab bar during practice and mocks
   const hideTabs = Boolean(user?.focus_mode_enabled && sessionActive);
   const [tabHidden, setTabHidden] = useState(false);
+  const tabAnim = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    Animated.timing(tabAnim, {
+      toValue: hideTabs || tabHidden ? 0 : 1,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [hideTabs, tabHidden, tabAnim]);
   const tabs = role === 'admin' ? [
     { name: 'AdminHome', label: 'Home', component: AdminDashboardScreen, icon: 'grid-outline', iconActive: 'grid' },
     { name: 'Analytics', label: 'Analytics', component: AdminAnalyticsScreen, icon: 'stats-chart-outline', iconActive: 'stats-chart' },
@@ -141,10 +150,10 @@ function MainTabs() {
           backgroundColor: colors.surface,
           borderTopWidth: 1,
           borderTopColor: colors.line,
-          height: 68,
-          paddingBottom: 8,
-          paddingTop: 8,
-          ...(hideTabs || tabHidden ? { display: 'none' } : {}),
+          overflow: 'hidden',
+          height: tabAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 68] }),
+          paddingBottom: tabAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] }),
+          paddingTop: tabAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] }),
         },
         tabBarLabelStyle: {
           fontSize: 10,
