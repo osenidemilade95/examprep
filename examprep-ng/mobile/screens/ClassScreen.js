@@ -1,0 +1,134 @@
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useScreenTheme } from '../theme';
+import { classesAPI, unwrapList } from '../services/api';
+import { idOf, nameOf } from '../services/ui';
+import { notifyNewAssignment } from '../services/notifications';
+
+const SEEN_KEY = 'seen_assignments';
+
+export default function ClassScreen({ route, navigation }) {
+  const { colors, styles } = useScreenTheme(makeStyles);
+  const cls = route.params?.class;
+  const classId = cls?._id;
+  const [assignments, setAssignments] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!classId) { setLoading(false); return; }
+    let active = true;
+    (async () => {
+      try {
+        const list = unwrapList(await classesAPI.assignments(classId), 'assignments');
+        if (!active) return;
+        setAssignments(list);
+        const seenRaw = await AsyncStorage.getItem(SEEN_KEY);
+        const seen = seenRaw ? JSON.parse(seenRaw) : [];
+        const fresh = list.filter((a) => !seen.includes(String(a._id)));
+        if (fresh.length > 0) {
+          await notifyNewAssignment(nameOf(cls), nameOf(fresh[0].subject), nameOf(fresh[0].topic || 'Mixed topics'));
+          await AsyncStorage.setItem(SEEN_KEY, JSON.stringify([...seen, ...fresh.map((a) => String(a._id))]));
+        }
+      } catch (_) {
+        if (active) setAssignments([]);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [classId]);
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
+      <Text style={styles.eyebrow}>CLASS</Text>
+      <Text style={styles.title}>{nameOf(cls)}</Text>
+      <Text style={styles.subtext}>
+        {cls?.subject ? `${nameOf(cls.subject)} · ` : ''}Join code {cls?.join_code || '—'}
+      </Text>
+
+      <Text style={styles.sectionTitle}>Assignments</Text>
+      {loading ? (
+        <ActivityIndicator color={colors.brand} style={styles.loader} />
+      ) : assignments.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <Ionicons name="document-text-outline" size={34} color={colors.primaryMid} />
+          <Text style={styles.emptyTitle}>No assignments yet</Text>
+          <Text style={styles.emptyText}>Your teacher will add them here.</Text>
+        </View>
+      ) : (
+        assignments.map((assignment) => (
+          <View key={assignment._id} style={styles.card}>
+            <View style={styles.cardTop}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cardTitle}>{assignment.title || 'Practice assignment'}</Text>
+                <Text style={styles.cardMeta}>
+                  {nameOf(assignment.subject)} · {assignment.question_count} questions · {assignment.mode === 'cbt' ? 'CBT' : 'Practice'}
+                </Text>
+                <Text style={styles.cardMeta}>
+                  Due {new Date(assignment.deadline).toLocaleDateString()}
+                  {assignment.completed ? ` · Done${assignment.percentage != null ? ` (${assignment.percentage}%)` : ''}` : ''}
+                </Text>
+              </View>
+              <View style={[styles.badge, assignment.completed ? styles.badgeDone : styles.badgePending]}>
+                <Text style={[styles.badgeText, assignment.completed ? styles.badgeTextDone : styles.badgeTextPending]}>
+                  {assignment.completed ? 'Done' : 'Pending'}
+                </Text>
+              </View>
+            </View>
+            {!assignment.completed && (
+              <TouchableOpacity
+                style={styles.startButton}
+                activeOpacity={0.85}
+                onPress={() => {
+                  const examId = idOf(assignment.exam);
+                  const subjectId = idOf(assignment.subject);
+                  if (assignment.mode === 'cbt') {
+                    navigation.navigate('CBT', { assignmentId: assignment._id, examId, subjectId });
+                    return;
+                  }
+                  navigation.navigate('Practice', { assignmentId: assignment._id, examId, subjectId, mode: assignment.mode, questionCount: assignment.question_count });
+                }}
+              >
+                <Text style={styles.startButtonText}>Start now</Text>
+                <Ionicons name="arrow-forward" size={16} color={colors.white} />
+              </TouchableOpacity>
+            )}
+          </View>
+        ))
+      )}
+    </ScrollView>
+  );
+}
+
+const makeStyles = (colors) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.white, padding: 16 },
+  eyebrow: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 8 },
+  title: { fontSize: 30, fontWeight: '700', color: colors.primaryDark, marginBottom: 4 },
+  subtext: { color: colors.muted, fontSize: 13, marginBottom: 20 },
+  sectionTitle: { fontSize: 18, fontWeight: '700', color: colors.primaryDark, marginBottom: 10 },
+  loader: { marginTop: 30 },
+  emptyCard: { backgroundColor: colors.surfaceAlt, borderRadius: 16, padding: 24, alignItems: 'center', borderWidth: 1, borderColor: colors.line },
+  emptyTitle: { color: colors.primaryDark, fontSize: 17, fontWeight: '700', marginTop: 10, marginBottom: 4 },
+  emptyText: { color: colors.muted, textAlign: 'center' },
+  card: { backgroundColor: colors.white, borderRadius: 16, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: colors.line },
+  cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  cardTitle: { color: colors.primaryDark, fontWeight: '700', fontSize: 15 },
+  cardMeta: { color: colors.muted, fontSize: 12, marginTop: 4, lineHeight: 18 },
+  badge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  badgeDone: { backgroundColor: colors.successSoft },
+  badgePending: { backgroundColor: colors.amberSoft },
+  badgeText: { fontSize: 11, fontWeight: '700' },
+  badgeTextDone: { color: colors.successDeep },
+  badgeTextPending: { color: colors.amberStrong },
+  startButton: { backgroundColor: colors.primaryDark, borderRadius: 12, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', marginTop: 14, flexDirection: 'row', gap: 8 },
+  startButtonText: { color: colors.white, fontWeight: '700', fontSize: 14 },
+});

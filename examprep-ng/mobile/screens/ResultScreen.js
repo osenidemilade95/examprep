@@ -1,0 +1,256 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useScreenTheme } from '../theme';
+import {
+  Animated,
+  Easing,
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
+} from 'react-native';
+import { sessionAPI, unwrap } from '../services/api';
+import { optionRows } from '../services/ui';
+
+const CONFETTI_COLORS = ['#0866F5', '#2456D8', '#83B7FF', '#F59E0B', '#43A047', '#031D57'];
+
+function Confetti({ show }) {
+  const pieces = useMemo(
+    () =>
+      Array.from({ length: 24 }, (_, i) => ({
+        id: i,
+        left: (i * 37) % 100,
+        delay: (i % 8) * 120,
+        size: 6 + (i % 4) * 3,
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        rotate: i % 2 === 0 ? '180deg' : '-180deg',
+      })),
+    [],
+  );
+  const anims = useRef(pieces.map(() => new Animated.Value(0))).current;
+
+  useEffect(() => {
+    if (!show) return;
+    anims.forEach((a) => a.setValue(0));
+    Animated.stagger(
+      40,
+      anims.map((a) =>
+        Animated.timing(a, {
+          toValue: 1,
+          duration: 2200,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ),
+    ).start();
+  }, [show, anims]);
+
+  if (!show) return null;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {pieces.map((p, i) => {
+        const t = anims[i];
+        const translateY = t.interpolate({ inputRange: [0, 1], outputRange: [-20, 260] });
+        const opacity = t.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 1, 0] });
+        const rotate = t.interpolate({ inputRange: [0, 1], outputRange: ['0deg', p.rotate] });
+        return (
+          <Animated.View
+            key={p.id}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: `${p.left}%`,
+              width: p.size,
+              height: p.size * 1.4,
+              backgroundColor: p.color,
+              borderRadius: 2,
+              opacity,
+              transform: [{ translateY }, { rotate }],
+            }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+export default function ResultScreen({ route, navigation }) {
+  const { colors, styles } = useScreenTheme(makeStyles);
+  const { sessionId, sessionIds, result: passedResult, reviewQuestions } = route.params || {};
+  const [result, setResult] = useState(passedResult || null);
+  const [questions, setQuestions] = useState(reviewQuestions || passedResult?.items || []);
+  const [loading, setLoading] = useState(Boolean(sessionId) || (Array.isArray(sessionIds) && sessionIds.length > 0));
+
+  useEffect(() => {
+    const ids = Array.isArray(sessionIds) && sessionIds.length ? sessionIds : sessionId ? [sessionId] : [];
+    if (!ids.length) return;
+    let active = true;
+    setLoading(true);
+    (async () => {
+      try {
+        const reviews = await Promise.all(ids.map((id) => sessionAPI.review(id).then(unwrap).catch(() => null)));
+        if (!active) return;
+        const mergedQuestions = [];
+        const agg = { raw_score: 0, total_questions: 0, correct: 0, wrong: 0, skipped: 0 };
+        reviews.forEach((payload) => {
+          if (!payload) return;
+          const r = payload.result || {};
+          agg.raw_score += Number(r.raw_score ?? r.correct ?? 0);
+          agg.total_questions += Number(r.total_questions ?? 0);
+          agg.correct += Number(r.correct ?? r.raw_score ?? 0);
+          agg.wrong += Number(r.wrong ?? 0);
+          agg.skipped += Number(r.skipped ?? 0);
+          (payload.questions || []).forEach((q) => mergedQuestions.push(q));
+        });
+        const computed = agg.total_questions ? Math.round((agg.raw_score / agg.total_questions) * 100) : null;
+        setResult((current) => current || { ...agg, percentage: computed });
+        setQuestions(mergedQuestions);
+      } catch (_) {
+        // Keep the score that was passed in; the empty review below stays honest.
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [sessionId, Array.isArray(sessionIds) ? sessionIds.join(',') : '']);
+
+  if (loading) {
+    return (
+      <View style={[styles.container, styles.centred]}>
+        <ActivityIndicator color={colors.brand} size="large" />
+        <Text style={styles.subtext}>Loading your result…</Text>
+      </View>
+    );
+  }
+
+  const correct = result?.raw_score ?? result?.correct ?? 0;
+  const total = result?.total_questions ?? 0;
+  const percentage = result?.percentage ?? (total ? Math.round((correct / total) * 100) : null);
+  const strongPass = percentage != null && percentage >= 75;
+  const passed = percentage != null && percentage >= 50;
+  const celebration = strongPass
+    ? { icon: '🏆', title: 'Outstanding!', text: 'You smashed it - cup is yours! 🎉🎊', color: '#f59e0b' }
+    : passed
+      ? { icon: '🎉', title: 'Nice work!', text: 'You got over half - keep the streak going! 🎊', color: colors.teal }
+      : { icon: '💪', title: 'Keep pushing', text: "Not there yet - review the misses and run it back.", color: colors.amber };
+
+  const rows = questions.map((q, i) => ({
+    number: q.number || i + 1,
+    stem: q.stem_text || q.question || q.stem || '',
+    options: optionRows(q.options),
+    selected: q.selected_option || q.selectedAnswer || null,
+    correct: q.correct_option || q.correctAnswer || null,
+    isCorrect: q.is_correct ?? q.isCorrect ?? false,
+    explanation: q.explanation_text || q.explanation || '',
+    topic: q.topic?.name || '',
+  }));
+
+  return (
+    <ScrollView style={styles.container}>
+      <View style={styles.scoreCard}>
+        <Confetti show={passed} />
+        <Text style={styles.celebrationIcon}>{celebration.icon}</Text>
+        <Text style={[styles.celebrationTitle, { color: celebration.color }]}>{celebration.title}</Text>
+        <Text style={styles.score}>
+          {correct}/{total}
+        </Text>
+        <Text style={styles.percentage}>{percentage == null ? '—' : `${percentage}%`}</Text>
+        <Text style={styles.celebrationText}>{celebration.text}</Text>
+        <View style={styles.breakdown}>
+          <Text style={[styles.breakdownText, styles.green]}>{result?.correct ?? correct} correct</Text>
+          <Text style={[styles.breakdownText, styles.red]}>{result?.wrong ?? 0} wrong</Text>
+          <Text style={[styles.breakdownText, styles.grey]}>
+            {result?.skipped ?? 0} skipped
+          </Text>
+        </View>
+      </View>
+
+      <Text style={styles.sectionTitle}>Answer Review</Text>
+      {rows.length === 0 && (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyText}>No answer details available for this session.</Text>
+        </View>
+      )}
+      {rows.map((row) => (
+        <View
+          key={row.number}
+          style={[styles.reviewCard, row.isCorrect ? styles.correctCard : styles.wrongCard]}
+        >
+          <Text style={styles.qNumber}>
+            Q{row.number}
+            {row.topic ? ` · ${row.topic}` : ''}
+          </Text>
+          <Text style={styles.qText}>{row.stem}</Text>
+          {row.options.map((option) => (
+            <Text
+              key={option.label}
+              style={[
+                styles.option,
+                option.label === row.correct && styles.correctOption,
+                option.label === row.selected && option.label !== row.correct && styles.wrongOption,
+              ]}
+            >
+              {option.label}. {option.text}
+            </Text>
+          ))}
+          <Text style={styles.answerLine}>
+            Yours: {row.selected || 'Skipped'} · Correct: {row.correct || '—'}{' '}
+            {row.isCorrect ? '✅' : '❌'}
+          </Text>
+          <Text style={styles.explanation}>
+            {row.explanation || 'Explanation not available for this question'}
+          </Text>
+        </View>
+      ))}
+
+      <TouchableOpacity
+        style={styles.button}
+        onPress={() => navigation.navigate('Main', { screen: 'Dashboard' })}
+      >
+        <Text style={styles.buttonText}>Back to Dashboard</Text>
+      </TouchableOpacity>
+    </ScrollView>
+  );
+}
+
+const makeStyles = (colors) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.white, padding: 16 },
+  centred: { justifyContent: 'center', alignItems: 'center' },
+  subtext: { color: colors.muted, marginTop: 12 },
+  scoreCard: {
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.lineSoft,
+    marginBottom: 20,
+    overflow: 'hidden',
+  },
+  celebrationIcon: { fontSize: 44, marginBottom: 4 },
+  celebrationTitle: { fontSize: 24, fontWeight: '800', marginBottom: 4 },
+  celebrationText: { color: colors.muted, fontSize: 13, textAlign: 'center', marginTop: 6, marginBottom: 2 },
+  score: { fontSize: 48, fontWeight: '700', color: colors.primaryDark },
+  percentage: { fontSize: 22, color: colors.brand, marginTop: 2, fontWeight: '700' },
+  breakdown: { flexDirection: 'row', gap: 16, marginTop: 16 },
+  breakdownText: { fontSize: 13, fontWeight: '700' },
+  green: { color: colors.success },
+  red: { color: colors.danger },
+  grey: { color: colors.muted },
+  sectionTitle: { fontSize: 20, fontWeight: '700', color: colors.primaryDark, marginBottom: 12 },
+  emptyCard: { backgroundColor: colors.surfaceAlt, borderRadius: 12, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: colors.line },
+  emptyText: { color: colors.muted, textAlign: 'center' },
+  reviewCard: { borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, backgroundColor: colors.white },
+  correctCard: { borderColor: '#BFE7C5', backgroundColor: '#F8FCF8' },
+  wrongCard: { borderColor: '#F2CACA', backgroundColor: '#FFF9F9' },
+  qNumber: { color: colors.brand, fontWeight: '700', marginBottom: 6 },
+  qText: { color: colors.primaryDark, fontSize: 15, lineHeight: 22, marginBottom: 8, fontWeight: '500' },
+  option: { color: colors.textBody, fontSize: 13, paddingVertical: 2 },
+  correctOption: { color: colors.successDeep, fontWeight: '700' },
+  wrongOption: { color: colors.danger, fontWeight: '700' },
+  answerLine: { color: colors.muted, fontSize: 13, marginTop: 8 },
+  explanation: { color: colors.muted, fontSize: 12, fontStyle: 'italic', marginTop: 6, lineHeight: 18 },
+  button: { backgroundColor: colors.primaryDark, borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 8, marginBottom: 24 },
+  buttonText: { color: colors.white, fontWeight: '700', fontSize: 16 },
+});

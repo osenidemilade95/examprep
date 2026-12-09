@@ -1,0 +1,149 @@
+import axios from 'axios';
+import * as SecureStore from 'expo-secure-store';
+
+export const API_URL =
+  process.env.EXPO_PUBLIC_API_URL || 'https://examprep-ng-api.onrender.com';
+
+const api = axios.create({
+  baseURL: `${API_URL}/api/v1`,
+  // The backend runs on Render's free tier and cold-starts for 30-60s after
+  // ~15min idle. 20s was too short and timed out mid-wake, surfacing as a
+  // generic "Registration failed". 60s comfortably covers a cold start.
+  timeout: 60000,
+});
+
+api.interceptors.request.use(async (config) => {
+  const token = await SecureStore.getItemAsync('token');
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+// Cold-start tolerance: the backend sleeps for ~15 min, then takes 30-60 s to
+// wake. If the first request dies mid-wake (timeout / connection reset), wait
+// 3 s and try once more — that is usually past the wake-up window.
+const RETRYABLE_CODES = new Set(['ECONNABORTED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED']);
+api.interceptors.response.use(
+  (res) => res,
+  async (err) => {
+    const cfg = err?.config;
+    if (!err || !cfg || cfg.__coldStartRetried) throw err;
+    const status = err?.response?.status;
+    const isNetworkFailure =
+      !err.response || RETRYABLE_CODES.has(err.code) || status === 502 || status === 503 || status === 504;
+    if (!isNetworkFailure) throw err;
+    cfg.__coldStartRetried = true;
+    await new Promise((r) => setTimeout(r, 3000));
+    return api(cfg);
+  },
+);
+
+// Backend replies are shaped as { message?, data: {...} }.
+export const unwrap = (res) => res?.data?.data ?? res?.data ?? {};
+
+// Some endpoints return { data: [...] } (array) while older/mobile code expects { key: [...] }.
+export const unwrapList = (res, key) => {
+  const data = unwrap(res);
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.[key])) return data[key];
+  if (Array.isArray(res?.data?.[key])) return res.data[key];
+  return [];
+};
+
+export const authAPI = {
+  register: (data) => api.post('/auth/register', data),
+  verifyOtp: (email, code) => api.post('/auth/verify-otp', { email, code }),
+  resendOtp: (email) => api.post('/auth/resend-otp', { email }),
+  login: (email, password) => api.post('/auth/login', { email, password }),
+  forgotPassword: (email) => api.post('/auth/forgot-password', { email }),
+  resetPassword: (email, code, new_password) =>
+    api.post('/auth/reset-password', { email, code, new_password }),
+  getMe: () => api.get('/users/me'),
+  completeOnboarding: (exam_id, subject_ids) =>
+    api.patch('/users/me/onboarding', { exam_id, subject_ids }),
+  updateSettings: (settings) => api.patch('/users/me/settings', settings),
+};
+
+const isMissingRoute = (err) => err?.response?.status === 404;
+
+// Older deployments do not have /years. Derive it from the safe /questions
+// projection instead; listQuestions caps limit at 50, so page through it.
+const yearsFromQuestions = async (examId, subjectId) => {
+  const years = new Set();
+  let page = 1;
+  for (;;) {
+    const res = await api.get('/questions', {
+      params: { exam_id: examId, subject_id: subjectId, page, limit: 50 },
+    });
+    const payload = unwrap(res);
+    const rows = Array.isArray(payload) ? payload : payload?.questions || [];
+    rows.forEach((row) => {
+      const year = Number(row?.year);
+      if (Number.isFinite(year) && year > 0) years.add(year);
+    });
+    const pagination = payload?.pagination;
+    if (!pagination || page >= Number(pagination.totalPages || pagination.pages || 1)) break;
+    page += 1;
+  }
+  return { data: { years: [...years].sort((a, b) => b - a), source: 'questions' } };
+};
+
+export const catalogAPI = {
+  exams: () => api.get('/exams'),
+  subjects: (examId) => api.get('/subjects', { params: { exam_id: examId } }),
+  topics: (subjectId) => api.get('/topics', { params: { subject_id: subjectId } }),
+  years: async (examId, subjectId) => {
+    try {
+      return await api.get('/years', { params: { exam_id: examId, subject_id: subjectId } });
+    } catch (err) {
+      if (!isMissingRoute(err)) throw err;
+      return yearsFromQuestions(examId, subjectId);
+    }
+  },
+};
+
+export const sessionAPI = {
+  start: (data) => api.post('/sessions', data),
+  answer: (sessionId, data) => api.patch(`/sessions/${sessionId}/answer`, data),
+  submit: (sessionId) => api.post(`/sessions/${sessionId}/submit`),
+  get: (sessionId) => api.get(`/sessions/${sessionId}`),
+  review: (sessionId) => api.get(`/sessions/${sessionId}/review`),
+  history: (params = {}) => api.get('/sessions/history', { params }),
+};
+
+export const analyticsAPI = {
+  mastery: (subjectId) => api.get('/analytics/mastery', { params: subjectId ? { subject_id: subjectId } : {} }),
+};
+
+export const classesAPI = {
+  list: () => api.get('/classes'),
+  join: (joinCode) => api.post('/classes/join', { join_code: joinCode }),
+  assignments: (classId) => api.get(`/classes/${classId}/assignments`),
+  results: (classId) => api.get(`/classes/${classId}/results`),
+};
+
+export const bookmarksAPI = {
+  list: (params = {}) => api.get('/bookmarks', { params }),
+  toggle: (questionId) => api.post(`/questions/${questionId}/bookmark`),
+};
+
+export const reportsAPI = {
+  reportQuestion: (questionId, reason) => api.post(`/questions/${questionId}/report`, { reason }),
+};
+
+export const teacherAPI = {
+  createClass: (data) => api.post('/classes', data),
+  listClasses: () => api.get('/classes'),
+  classStudents: (classId, params = {}) => api.get(`/classes/${classId}/students`, { params }),
+  createAssignment: (classId, data) => api.post(`/classes/${classId}/assignments`, data),
+  assignments: (classId) => api.get(`/classes/${classId}/assignments`),
+  results: (classId) => api.get(`/classes/${classId}/results`),
+};
+
+export const adminAPI = {
+  analytics: () => api.get('/admin/analytics'),
+  users: (params = {}) => api.get('/admin/users', { params }),
+  questions: (params = {}) => api.get('/admin/questions', { params }),
+  reports: (params = {}) => api.get('/admin/reports', { params }),
+};
+
+export default api;

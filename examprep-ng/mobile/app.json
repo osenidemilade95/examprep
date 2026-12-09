@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "ExamPrep NG",
+    "slug": "examprep-ng",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#031D57"
+    },
+    "updates": {
+      "fallbackToCacheTimeout": 0
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.examprep.ng"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0866F5"
+      },
+      "package": "com.examprep.ng",
+      "permissions": [
+        "android.permission.READ_CONTACTS",
+        "android.permission.WRITE_CONTACTS"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Allow ExamPrep NG to choose who can reach you while you study."
+        }
+      ]
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "apiUrl": "https://examprep-ng-api.onrender.com",
+      "eas": {
+        "projectId": "98bb3d44-3b47-401a-82ec-e1445701656d"
+      }
+    },
+    "owner": "pelumixs-team"
+  }
+}

@@ -1,0 +1,130 @@
+# ExamPrep NG
+
+A web and mobile app for Nigerian students preparing for JAMB and WAEC exams.
+
+## Tech Stack
+
+- **Frontend (Web):** React + Vite + Tailwind CSS
+- **Mobile:** React Native (Expo SDK 58)
+- **Backend:** Node.js + Express
+- **Database:** MongoDB
+- **Auth:** JWT in Expo SecureStore (mobile), email OTP verification on registration
+
+## Project Structure
+
+```
+examprep-ng/
+├── backend/          # Node.js + Express API (/api/v1)
+│   └── src/
+│       ├── controllers/
+│       ├── models/
+│       ├── routes/
+│       ├── services/
+│       └── server.js
+├── frontend/         # React + Vite + Tailwind
+├── mobile/           # Expo SDK 58 app (student flows)
+│   ├── screens/
+│   └── services/     # API, offline packs, notifications, normalisers
+├── product-design-report.html
+└── README.md
+```
+
+## Getting Started
+
+Prerequisites: Node.js 18+, MongoDB on port 27017.
+
+### Backend
+
+```bash
+cd backend
+npm install
+npm start
+```
+
+Live health check: `GET https://examprep-ng-api.onrender.com/api/v1/health`
+
+The mobile app points at Render by default. To override it for local development, set `EXPO_PUBLIC_API_URL` before starting Expo.
+
+If MongoDB stops on this sandbox (FTDC write failures when disk is tight), restart it with diagnostic capture disabled:
+
+```bash
+/data/mongodb/bin/mongod --dbpath /data/mongodb/data --port 27017 --fork \
+  --logpath /data/mongodb/logs/mongod.log \
+  --setParameter diagnosticDataCollectionEnabled=false
+```
+
+Seed dev questions if the database is fresh:
+
+```bash
+npm run seed:dev-questions
+```
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+### Mobile (Expo Go)
+
+```bash
+cd mobile
+npm install
+npx expo start --tunnel ngrok --port 8081
+```
+
+Scan the QR code in Expo Go. The app talks to the URL in `mobile/services/api.js`.
+A signed Expo tunnel needs an Expo login, so use the ngrok tunnel for local testing.
+Navigation uses React Navigation 7 (v6's stack card reads the `InteractionManager` API removed in React Native 0.88); `react-native-worklets@0.13.0` is required by Reanimated 4.
+
+Students who verified their email but did not finish the exam/subject setup are routed back to that form on their next login (`onboarding_complete: false` on auth responses). The dev account `incomplete@test.local` / `Password123!` is left in that state for testing.
+
+## API Endpoints
+
+All routes are prefixed with `/api/v1`.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/auth/register` | Register (email OTP required) |
+| POST | `/auth/verify-otp` | Verify email code |
+| POST | `/auth/login` | Login, returns token + user |
+| GET | `/users/me` | Current user with exam and subjects |
+| PATCH | `/users/me/onboarding` | Save exam + selected subjects |
+| GET | `/exams` | Active exams |
+| GET | `/subjects?exam=:id` | Subjects for an exam |
+| GET | `/topics?subject=:id` | Topics for a subject |
+| POST | `/sessions` | Start practice or CBT (optional `assignment_id`) |
+| PATCH | `/sessions/:id/answer` | Save answer / flag (CBT) |
+| POST | `/sessions/:id/submit` | Submit and get result |
+| GET | `/sessions/:id/review` | Answer review with explanations |
+| GET | `/sessions/history` | Session history |
+| GET | `/analytics/mastery` | Topic mastery + recommended topics |
+| POST | `/classes` | Create class (approved teacher) |
+| POST | `/classes/join` | Join class by code (student) |
+| GET | `/classes` | My classes |
+| POST | `/classes/:id/assignments` | Create assignment (teacher) |
+| GET | `/classes/:id/assignments` | Assignments + completion |
+| GET | `/classes/:id/results` | Class results (teacher) |
+
+Responses are wrapped as `{ message?, data: {...} }`.
+
+## Features
+
+- **Practice Mode:** untimed questions with instant feedback and explanations
+- **CBT Mock:** server-timed mock with countdown, flag/review, auto-submit, results and answer review
+- **Offline packs:** download selected subjects with answers for offline study and review; results are kept on-device, while real server sessions queue for replay when connectivity returns
+- **Analytics:** weak/developing/strong topic mastery with recommendations
+- **Teacher classes:** join by code, assignments, completion tracking, new-assignment notifications
+- **Daily reminders:** local notification at a chosen time
+
+## Scoring
+
+- 1 point per correct answer, 0 for wrong/skipped
+- Weak topics: last 30 attempts, weighted by recency
+- Below 60% = Weak, 60-79% = Developing, 80%+ = Strong
+
+Note: `GET /questions` intentionally does not expose answers. Offline packs use bundled answer-inclusive study questions and are device-only study records, never submitted as server sessions.
+
+Cloud push tokens require `extra.eas.projectId` (run `eas init` when an Expo account is available). Expo Go builds without that project show local assignment alerts when a class is opened, and daily reminders use SDK 58 typed triggers.
