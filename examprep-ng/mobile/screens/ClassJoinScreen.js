@@ -86,7 +86,7 @@ export default function ClassJoinScreen({ navigation }) {
           <View style={{ flex: 1 }}>
             <Text style={styles.cardTitle}>{nameOf(cls)}</Text>
             <Text style={styles.cardMeta}>
-              {cls.subject ? `${nameOf(cls.subject)} · ` : ''}{cls.member_count ?? 0} students · Code {cls.join_code}
+              {cls.subject ? `${nameOf(cls.subject)} · ` : ''}{cls.teacher?.full_name ? `Teacher: ${cls.teacher.full_name}` : 'Class'}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.muted} />

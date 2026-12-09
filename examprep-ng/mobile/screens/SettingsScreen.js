@@ -111,7 +111,7 @@ export default function SettingsScreen({ navigation }) {
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Study</Text>
         <Row label="Session history" sublabel="Review every answer you have attempted" onPress={() => navigation.navigate('Review')} />
-        <Row label="Focus mode" sublabel="Choose who can reach you while you study" onPress={() => navigation.navigate('Focus')} />
+        <Row label="Focus mode" sublabel="Hide the tab bar during practice and mocks" onPress={() => navigation.navigate('Focus')} />
         <Row label="Weak topics" sublabel="See topics that need more practice" onPress={() => navigation.navigate('WeakTopics')} />
         <Row label="Bookmarks" sublabel="Saved questions for later" onPress={() => navigation.navigate('Bookmarks')} />
         <Row label="Progress" sublabel="Track your learning progress" onPress={() => navigation.navigate('Progress')} />
@@ -147,7 +147,6 @@ export default function SettingsScreen({ navigation }) {
           <>
             <Row label="Join a class" sublabel="Use a code from your teacher" onPress={() => navigation.navigate('ClassJoin')} />
             {!isPro ? <Row label="Go Premium" sublabel="Unlock full access" onPress={() => navigation.navigate('Premium')} /> : null}
-            <Row label="Report an issue" sublabel="Flag a wrong question or app issue" onPress={() => navigation.navigate('ErrorReport')} />
           </>
         ) : null}
       </View>
