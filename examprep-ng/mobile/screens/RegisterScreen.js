@@ -39,9 +39,16 @@ export default function RegisterScreen({ navigation }) {
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
   const [slowHint, setSlowHint] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
   const [notice, setNotice] = useState(null); // { text, ok }
   const inputs = useRef([]);
   const code = digits.join('');
+
+  useEffect(() => {
+    if (resendIn <= 0) return undefined;
+    const id = setTimeout(() => setResendIn((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(id);
+  }, [resendIn]);
 
   useEffect(() => {
     if (!loading) { setSlowHint(false); return undefined; }
@@ -70,6 +77,7 @@ export default function RegisterScreen({ navigation }) {
       });
       setNotice({ text: `We sent a 6-digit code to ${form.email}.`, ok: true });
       setStep('otp');
+      setResendIn(30);
     } catch (e) {
       setNotice({ text: err(e, 'Registration failed. Please try again.'), ok: false });
     } finally {
@@ -126,7 +134,8 @@ export default function RegisterScreen({ navigation }) {
   const resendCode = async () => {
     setNotice(null);
     try {
-      await authAPI.resendOtp(form.email.trim());
+      await authAPI.resendOtp(form.email.trim().toLowerCase());
+      setResendIn(30);
       setNotice({ text: 'A fresh code is on its way. Check your email.', ok: true });
     } catch (e) {
       setNotice({ text: err(e, 'Could not resend the code.'), ok: false });
@@ -173,8 +182,8 @@ export default function RegisterScreen({ navigation }) {
             </View>
             <FigmaButton title="Verify & Continue" onPress={submitOtp} loading={loading} style={styles.cta} />
             {slowHint ? <Text style={styles.hint}>Still waking the server — the first load can take up to a minute. Keep this screen open.</Text> : null}
-            <TouchableOpacity style={styles.link} onPress={resendCode} disabled={loading}>
-              <Text style={styles.linkText}>Resend code</Text>
+            <TouchableOpacity style={styles.link} onPress={resendCode} disabled={loading || resendIn > 0}>
+              <Text style={[styles.linkText, resendIn > 0 && styles.linkDisabled]}>{resendIn > 0 ? `Resend code in ${resendIn}s` : 'Resend code'}</Text>
             </TouchableOpacity>
 
           </>
@@ -245,6 +254,7 @@ const makeStyles = (colors) =>
     cta: { marginTop: 10 },
     link: { marginTop: 18, alignItems: 'center' },
     linkText: { color: colors.textBody, fontSize: 14 },
+  linkDisabled: { color: colors.faint },
     linkAccent: { color: colors.brand, fontWeight: '700' },
     codeRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginVertical: 16 },
     codeBox: {

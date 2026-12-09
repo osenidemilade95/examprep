@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -25,6 +25,7 @@ export default function ForgotPasswordScreen({ navigation, route }) {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
   const [notice, setNotice] = useState(null);
   const inputs = useRef([]);
   const code = digits.join('');
@@ -64,6 +65,7 @@ export default function ForgotPasswordScreen({ navigation, route }) {
       await authAPI.forgotPassword(value);
       setEmail(value);
       setStep('reset');
+      setResendIn(30);
       setNotice({ text: 'We sent a 6-digit code to your email.', ok: true });
     } catch (e) {
       setNotice({ text: err(e, 'Could not send reset code. Please try again.'), ok: false });
@@ -88,6 +90,12 @@ export default function ForgotPasswordScreen({ navigation, route }) {
     }
   };
 
+  useEffect(() => {
+    if (resendIn <= 0) return undefined;
+    const id = setTimeout(() => setResendIn((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(id);
+  }, [resendIn]);
+
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.white }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
@@ -108,7 +116,7 @@ export default function ForgotPasswordScreen({ navigation, route }) {
         <FigmaInput label="Email address" value={email} onChangeText={setEmail} placeholder="Enter your email address" keyboardType="email-address" />
 
         {step === 'email' ? (
-          <FigmaButton title="Continue" onPress={sendCode} loading={loading} style={{ marginTop: 8 }} />
+          <FigmaButton title="Send Code" onPress={sendCode} loading={loading} style={{ marginTop: 8 }} />
         ) : (
           <>
             <Text style={styles.label}>Enter code</Text>
@@ -131,8 +139,8 @@ export default function ForgotPasswordScreen({ navigation, route }) {
             <FigmaInput label="New password" value={newPassword} onChangeText={setNewPassword} placeholder="At least 8 characters" secureTextEntry />
             <FigmaInput label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Re-enter password" secureTextEntry />
             <FigmaButton title="Reset password" onPress={resetPassword} loading={loading} style={{ marginTop: 8 }} />
-            <TouchableOpacity style={styles.link} onPress={sendCode} disabled={loading}>
-              <Text style={styles.linkText}>Resend code</Text>
+            <TouchableOpacity style={styles.link} onPress={sendCode} disabled={loading || resendIn > 0}>
+              <Text style={[styles.linkText, resendIn > 0 && styles.linkDisabled]}>{resendIn > 0 ? `Resend code in ${resendIn}s` : 'Resend code'}</Text>
             </TouchableOpacity>
           </>
         )}
@@ -160,5 +168,6 @@ const makeStyles = (colors) => StyleSheet.create({
   codeBoxFilled: { borderColor: colors.primary },
   link: { marginTop: 18, alignItems: 'center' },
   linkText: { color: colors.textBody, fontSize: 14 },
+  linkDisabled: { color: colors.faint },
   linkAccent: { color: colors.brand, fontWeight: '700' },
 });

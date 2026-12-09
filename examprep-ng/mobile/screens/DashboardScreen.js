@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { AuthContext } from '../App';
 import { useFocusEffect } from '@react-navigation/native';
 import { analyticsAPI, unwrap } from '../services/api';
-import { fetchHistory, findRunningMock, resumeSession } from '../services/history';
+import { fetchHistory, findRunningMock, resumeSession, averageScore } from '../services/history';
 import { fetchUsage, isProUser } from '../services/usageLimits';
 import { examNameOf, nameOf } from '../services/ui';
 import { radius, spacing, type, useScreenTheme } from '../theme';
@@ -19,6 +19,7 @@ export default function DashboardScreen({ navigation }) {
   const [running, setRunning] = useState(null);
   const [usage, setUsage] = useState(null);
   const [streak, setStreak] = useState(null);
+  const [avgScore, setAvgScore] = useState(null);
   const [examDate, setExamDate] = useState(null);
   const isPro = isProUser(user);
 
@@ -42,6 +43,7 @@ export default function DashboardScreen({ navigation }) {
         setRunning(history ? findRunningMock(history.sessions) || null : null);
         setUsage(today);
         setStreak(computeStreak((history?.sessions || []).map(sessionDateOf)));
+        setAvgScore(averageScore(history?.sessions || []));
         AsyncStorage.getItem('exam_date_v1').then((v) => { if (active) setExamDate(v || null); }).catch(() => {});
       })();
       return () => {
@@ -117,7 +119,7 @@ export default function DashboardScreen({ navigation }) {
             <Ionicons name="flame-outline" size={20} color={colors.amberStrong} />
             <Text style={styles.streakValue}>{streak?.current ?? 0} day{(streak?.current ?? 0) === 1 ? '' : 's'}</Text>
             <Text style={styles.streakLabel}>Study streak</Text>
-            <Text style={styles.streakMeta}>Best {streak?.longest ?? 0} · {streak?.thisWeek ?? 0} active in last 7 days</Text>
+            <Text style={styles.streakMeta}>Best {streak?.longest ?? 0} · {streak?.thisWeek ?? 0} active in last 7 days{avgScore != null ? ` · Avg ${avgScore}%` : ''}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.streakCard} activeOpacity={0.85} onPress={() => navigation.navigate('Settings')}>
             <Ionicons name="calendar-outline" size={20} color={colors.brand} />

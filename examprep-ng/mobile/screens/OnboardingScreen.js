@@ -54,7 +54,11 @@ export default function OnboardingScreen({ navigation }) {
     setSelectedSubjects([]);
     setMessage('');
     try {
-      setSubjects(unwrapList(await catalogAPI.subjects(id), 'subjects'));
+      const list = unwrapList(await catalogAPI.subjects(id), 'subjects');
+      setSubjects(list);
+      // English is required and pre-selected (per the student guide).
+      const english = list.find((s) => String(nameOf(s) || s.name || '').toLowerCase().includes('english'));
+      if (english) setSelectedSubjects((prev) => (prev.includes(idOf(english)) ? prev : [...prev, idOf(english)]));
     } catch (e) {
       setSubjects([]);
       setMessage(err(e, 'Could not load subjects for this exam.'));
