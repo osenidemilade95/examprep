@@ -104,7 +104,7 @@ export default function AdminListScreen({ route, navigation }) {
   const invite = () => {
     const email = inviteEmail.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return Alert.alert('Admin invite', 'Enter a valid email address.');
-    act('invite', () => adminAPI.inviteAdmin(email), 'Invite sent. The link lasts 48 hours.')
+    act('invite', () => adminAPI.inviteAdmin(email), `Invite sent to ${email}. They will receive an email with a sign-up link (valid 48 hours) — they can open it on the web, or paste the token in the app under Log in > Accept invite.`)
       .then(() => setInviteEmail(''));
   };
 

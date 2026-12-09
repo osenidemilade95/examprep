@@ -107,6 +107,10 @@ export default function LoginScreen({ navigation, route }) {
         <TouchableOpacity onPress={() => navigation.navigate('Register')} style={styles.link}>
           <Text style={styles.linkText}>Don't have an account? <Text style={styles.linkAccent}>Sign Up</Text></Text>
         </TouchableOpacity>
+
+        <TouchableOpacity onPress={() => navigation.navigate('AcceptInvite')} style={[styles.link, { marginTop: 6 }]}>
+          <Text style={styles.linkText}>Have an admin invite? <Text style={styles.linkAccent}>Accept invite</Text></Text>
+        </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>
   );

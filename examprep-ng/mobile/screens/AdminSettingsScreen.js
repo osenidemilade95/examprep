@@ -27,7 +27,7 @@ export default function AdminSettingsScreen({ navigation }) {
     setBusy(true);
     try {
       await adminAPI.inviteAdmin(value);
-      Alert.alert('Invite sent', 'The sign-up link lasts 48 hours.');
+      Alert.alert('Invite sent', `An email with a sign-up link (valid 48 hours) is on its way to ${value}. They can open it on the web, or paste the token in the app under Log in > Accept invite.`);
       setEmail('');
     } catch (e) {
       Alert.alert('Could not invite', e?.response?.data?.error?.message || 'Please try again.');
