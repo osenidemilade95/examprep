@@ -14,7 +14,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { AuthContext } from '../App';
 import { catalogAPI, sessionAPI, unwrap, unwrapList } from '../services/api';
 import { examIdOf, idOf, nameOf, optionRows } from '../services/ui';
-import { canTakeMock, consumeMock, isProUser } from '../services/usageLimits';
+import { fetchUsage, isProUser, isQuotaError, subjectUsage } from '../services/usageLimits';
 import { Ionicons } from '@expo/vector-icons';
 import FigmaButton from '../components/FigmaButton';
 
@@ -317,14 +317,26 @@ export default function CBTScreen({ route, navigation }) {
       Alert.alert('Exam time', 'Enter an exam time between 1 and 300 minutes.');
       return;
     }
-    // Free users: 1 mock per subject per day (resets next day). Study/practice mode not limited here.
-    if (!isStudy && !isProUser(user)) {
-      for (const sid of subjectIds) {
-        const check = await canTakeMock(user, sid);
-        if (!check.allowed) {
-          Alert.alert('Daily mock limit reached', 'Free users can take 1 mock per subject per day. Try another subject or come back tomorrow.');
+    // Free users get 1 mock a day per exam and subject. Check before starting any of them.
+    if (!isStudy && !params.assignmentId && !isProUser(user)) {
+      try {
+        const usedUp = [];
+        for (const examId of examIds) {
+          const usage = await fetchUsage(examId);
+          subjectIds.forEach((sid) => {
+            const row = subjectUsage(usage, sid);
+            if (row?.mock?.remaining === 0) usedUp.push(row.subject_name);
+          });
+        }
+        if (usedUp.length) {
+          Alert.alert(
+            'Daily mock limit reached',
+            `You've already done today's mock in ${[...new Set(usedUp)].join(', ')}. Free users get 1 mock a day in each subject. Pick another subject, come back tomorrow, or go Premium.`,
+          );
           return;
         }
+      } catch (_) {
+        // the server still refuses anything over the limit
       }
     }
 
@@ -370,13 +382,9 @@ export default function CBTScreen({ route, navigation }) {
 
       if (!sessions.length) {
         const firstErr = settled.find((r) => r.status === 'rejected')?.reason;
-        const message = firstErr?.response?.data?.error?.message || firstErr?.message || 'No questions are available for this selection yet.';
-        throw new Error(message);
-      }
-      if (!isStudy && !isProUser(user)) {
-        for (const sid of subjectIds) {
-          await consumeMock(user, sid);
-        }
+        // keep the server error so QUOTA_EXCEEDED is recognised below
+        if (firstErr?.response) throw firstErr;
+        throw new Error(firstErr?.message || 'No questions are available for this selection yet.');
       }
 
       const qMap = {};
@@ -408,7 +416,8 @@ export default function CBTScreen({ route, navigation }) {
       });
     } catch (err) {
       const message = err?.response?.data?.error?.message || err?.message || 'Check your connection.';
-      Alert.alert(isStudy ? 'Study session unavailable' : 'Mock unavailable', message);
+      const title = isQuotaError(err) ? 'Daily limit reached' : isStudy ? 'Study session unavailable' : 'Mock unavailable';
+      Alert.alert(title, message);
     } finally {
       setLoading(false);
     }

@@ -15,7 +15,7 @@ import { useScreenTheme } from '../theme';
 import { AuthContext } from '../App';
 import { catalogAPI, sessionAPI, unwrap, unwrapList } from '../services/api';
 import { examIdOf, idOf, nameOf, optionRows } from '../services/ui';
-import { getPracticeRemaining, consumePractice, isProUser } from '../services/usageLimits';
+import { isQuotaError } from '../services/usageLimits';
 import FigmaButton from '../components/FigmaButton';
 
 export default function PracticeScreen({ route, navigation }) {
@@ -90,26 +90,15 @@ export default function PracticeScreen({ route, navigation }) {
     if (!examId || !subjectId) { Alert.alert('Choose a subject', 'Pick an exam subject before starting practice.'); return; }
     setLoading(true);
     try {
-      const requested = questionCount || params.questionCount || 50;
-      let count = requested;
-      if (!isProUser(user)) {
-        const remaining = await getPracticeRemaining(user, subjectId, 50);
-        if (remaining.remaining <= 0) {
-          Alert.alert('Daily limit reached', 'Free users can practice 50 questions per subject per day. Try another subject or come back tomorrow.');
-          setLoading(false);
-          return;
-        }
-        count = Math.min(requested, remaining.remaining);
-      }
+      // the server enforces the free limit and trims the count
+      const count = questionCount || params.questionCount || 50;
       const payload = unwrap(await sessionAPI.start({ mode: 'practice', exam_id: examId, subject_id: subjectId, question_count: count, ...(year ? { year: Number(year) } : {}), ...(topicId ? { topic_id: topicId } : {}), ...(params.assignmentId ? { assignment_id: params.assignmentId } : {}) }));
-      if (!isProUser(user)) {
-        await consumePractice(user, subjectId, (payload.session?.questions || []).length || count, 50);
-      }
       const session = payload.session;
       if (session?.questions?.length) begin({ list: session.questions, id: session._id });
       else Alert.alert('No questions yet', 'Try another subject or topic.');
     } catch (err) {
-      Alert.alert('Practice unavailable', err?.response?.data?.error?.message || 'Failed to load questions.');
+      const title = isQuotaError(err) ? 'Daily limit reached' : 'Practice unavailable';
+      Alert.alert(title, err?.response?.data?.error?.message || 'Failed to load questions.');
     } finally { setLoading(false); }
   };
 

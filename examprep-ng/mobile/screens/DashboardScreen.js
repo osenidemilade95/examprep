@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthContext } from '../App';
 import { analyticsAPI, sessionAPI, unwrap } from '../services/api';
@@ -9,7 +9,7 @@ import BrandMark from '../components/BrandMark';
 
 export default function DashboardScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
-  const { user, logout } = useContext(AuthContext);
+  const { user, confirmLogout } = useContext(AuthContext);
   const [stats, setStats] = useState({ sessions: null, strong: null, weak: null });
 
   useEffect(() => {
@@ -54,9 +54,11 @@ export default function DashboardScreen({ navigation }) {
           <Text style={styles.hello}>Hello, {firstName}!</Text>
           <Text style={styles.meta}>Keep going! You're on track</Text>
         </View>
-        <TouchableOpacity style={styles.premiumBtn} onPress={() => navigation.navigate('Premium')}>
-          <Text style={styles.premiumBtnText}>Go Premium</Text>
-        </TouchableOpacity>
+        {user?.plan_tier !== 'pro' ? (
+          <TouchableOpacity style={styles.premiumBtn} onPress={() => navigation.navigate('Premium')}>
+            <Text style={styles.premiumBtnText}>Go Premium</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       <View style={styles.heroCard}>
@@ -91,12 +93,7 @@ export default function DashboardScreen({ navigation }) {
       <TouchableOpacity
         style={styles.logout}
         activeOpacity={0.8}
-        onPress={() =>
-          Alert.alert('Log out?', 'You will need to log in again to continue studying.', [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Log out', style: 'destructive', onPress: logout },
-          ])
-        }
+        onPress={confirmLogout}
       >
         <Ionicons name="log-out-outline" size={16} color={colors.muted} />
         <Text style={styles.logoutText}>Log out</Text>
