@@ -115,6 +115,36 @@ const TABS = [
   },
 ];
 
+class AppErrorBoundary extends React.Component {
+  state = { error: null };
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error) { console.warn('AppErrorBoundary', error); }
+  render() {
+    if (this.state.error) {
+      return (
+        <View style={{ flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 }}>
+          <Text style={{ color: '#031D57', fontSize: 22, fontWeight: '700', textAlign: 'center' }}>Something went wrong</Text>
+          <Text style={{ color: '#252B38', fontSize: 14, lineHeight: 22, textAlign: 'center', marginTop: 12 }}>
+            The app hit an unexpected error. Your progress is saved on the server — try again, and if it keeps happening, log out and back in.
+          </Text>
+          <TouchableOpacity
+            onPress={() => this.setState({ error: null })}
+            style={{ backgroundColor: '#0866F5', borderRadius: 12, paddingHorizontal: 28, paddingVertical: 13, marginTop: 24 }}
+          >
+            <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '700' }}>Try again</Text>
+          </TouchableOpacity>
+          {this.props.onReset ? (
+            <TouchableOpacity onPress={this.props.onReset} style={{ marginTop: 14, paddingVertical: 8 }}>
+              <Text style={{ color: '#0866F5', fontSize: 14, fontWeight: '600' }}>Log out</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function MainTabs() {
   const { colors, styles } = useScreenTheme(makeStyles);
   const { user, sessionActive } = useContext(AuthContext);
@@ -122,15 +152,6 @@ function MainTabs() {
   // Focus Mode hides the tab bar during practice and mocks
   const hideTabs = Boolean(user?.focus_mode_enabled && sessionActive);
   const [tabHidden, setTabHidden] = useState(false);
-  const tabAnim = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    Animated.timing(tabAnim, {
-      toValue: hideTabs || tabHidden ? 0 : 1,
-      duration: 220,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [hideTabs, tabHidden, tabAnim]);
   const tabs = role === 'admin' ? [
     { name: 'AdminHome', label: 'Home', component: AdminDashboardScreen, icon: 'grid-outline', iconActive: 'grid' },
     { name: 'Analytics', label: 'Analytics', component: AdminAnalyticsScreen, icon: 'stats-chart-outline', iconActive: 'stats-chart' },
@@ -151,10 +172,10 @@ function MainTabs() {
           backgroundColor: colors.surface,
           borderTopWidth: 1,
           borderTopColor: colors.line,
-          overflow: 'hidden',
-          height: tabAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 68] }),
-          paddingBottom: tabAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] }),
-          paddingTop: tabAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] }),
+          height: 68,
+          paddingBottom: 8,
+          paddingTop: 8,
+          ...(hideTabs || tabHidden ? { display: 'none' } : {}),
         },
         tabBarLabelStyle: {
           fontSize: 10,
@@ -543,8 +564,8 @@ function AppShell() {
           {isOffline ? (
             <NoInternetScreen onRetry={checkNetwork} />
           ) : (
+            <AppErrorBoundary onReset={logout}>
             <Stack.Navigator screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="Welcome" component={WelcomeScreen} />
               <Stack.Screen name="Login" component={LoginScreen} />
               <Stack.Screen name="Register" component={RegisterScreen} />
               <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
@@ -553,6 +574,7 @@ function AppShell() {
               <Stack.Screen name="AcceptInvite" component={AcceptInviteScreen} />
               <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
             </Stack.Navigator>
+            </AppErrorBoundary>
           )}
         </NavigationContainer>
         </SafeAreaView>
@@ -617,6 +639,7 @@ function AppShell() {
           ) : null}
           <View style={styles.navigatorHost}>
             <NavigationContainer theme={navTheme} linking={{ prefixes: ['examprepng://'], config: { screens: { AcceptInvite: 'accept-invite', VerifyEmail: 'verify-email', Result: 'result/:sessionId' } } }}>
+              <AppErrorBoundary onReset={logout}>
               <Stack.Navigator
                 initialRouteName={needsOnboarding ? 'Onboarding' : 'Main'}
                 screenOptions={{ headerShown: false }}
@@ -658,6 +681,7 @@ function AppShell() {
                 <Stack.Screen name="AdminQuestion" component={AdminQuestionScreen} />
                 <Stack.Screen name="AdminProfile" component={AdminProfileScreen} />
               </Stack.Navigator>
+              </AppErrorBoundary>
             </NavigationContainer>
           </View>
           <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.ink} />
