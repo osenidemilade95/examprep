@@ -163,10 +163,10 @@ export default function DashboardScreen({ navigation }) {
             <Text style={styles.usageLine}>Pro plan: no daily limits. {usage.mocks?.started || 0} mock(s) started today.</Text>
           ) : (
             <>
-              <Text style={styles.usageLine}>Mocks left: {usage.mocks?.remaining} of {usage.mocks?.limit} subjects (1 a day in each)</Text>
+              <Text style={styles.usageLine}>Mocks remaining today: {usage.mocks?.remaining != null ? usage.mocks.remaining : '—'} (1 mock per subject per day)</Text>
               {(usage.practice || []).map((row) => (
                 <Text key={row.subject_id} style={styles.usageLine}>
-                  {row.subject_name}: {row.answered}/{row.limit} practice questions{row.mock?.remaining === 0 ? ' · mock done' : ''}
+                  {row.subject_name}: {row.answered}/{row.limit} practice questions{row.mock?.remaining != null ? (row.mock.remaining > 0 ? ` · ${row.mock.remaining} mock(s) left today` : ' · mock done today') : ''}
                 </Text>
               ))}
               <Text style={styles.usageHint}>Free limits reset at midnight.</Text>
