@@ -61,6 +61,10 @@ export default function OnboardingScreen({ navigation, route }) {
   useEffect(() => { void loadExams(); }, [loadExams, attempt]);
 
   const chooseExam = async (id) => {
+    if (!id) {
+      setMessage('Choose an exam to continue.');
+      return;
+    }
     setExamId(id);
     setSelectedSubjects([]);
     setMessage('');
@@ -72,7 +76,10 @@ export default function OnboardingScreen({ navigation, route }) {
       if (english) setSelectedSubjects((prev) => (prev.includes(idOf(english)) ? prev : [...prev, idOf(english)]));
     } catch (e) {
       setSubjects([]);
-      setMessage(err(e, 'Could not load subjects for this exam.'));
+      const serverMsg = e?.response?.data?.error?.message;
+      setMessage(serverMsg || (e?.code === 'ECONNABORTED' || !e?.response
+        ? 'Could not reach the server for subjects. Check your connection and tap Retry below.'
+        : 'Could not load subjects for this exam.'));
     }
   };
 
@@ -209,6 +216,9 @@ export default function OnboardingScreen({ navigation, route }) {
               );
             })}
           </View>
+          {subjects.length === 0 && examId ? (
+            <TouchableOpacity style={styles.retry} onPress={() => chooseExam(examId)}><Text style={styles.retryText}>Retry subjects</Text></TouchableOpacity>
+          ) : null}
           <Text style={styles.counter}>{selectedSubjects.length} of {maxSubjects} selected</Text>
           <FigmaButton title="Continue" onPress={() => (isJamb ? selectedSubjects.length === 4 : selectedSubjects.length >= 4 && selectedSubjects.length <= 6) ? setStep('prefs') : setMessage(isJamb ? 'Choose exactly 4 subjects for JAMB.' : 'Choose between 4 and 6 subjects.')} style={{ marginTop: 18 }} />
           <TouchableOpacity style={styles.secondaryLink} onPress={() => setStep('exam')}><Text style={styles.secondaryText}>Back</Text></TouchableOpacity>
