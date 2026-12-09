@@ -36,7 +36,7 @@ export default function AcceptInviteScreen({ route, navigation }) {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.white }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.surface }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <View style={styles.top}>
           <BrandMark width={180} height={45} style={{ marginBottom: 24 }} />
@@ -56,7 +56,7 @@ export default function AcceptInviteScreen({ route, navigation }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flexGrow: 1, backgroundColor: colors.white, paddingHorizontal: 24, paddingTop: 56, paddingBottom: 32 },
+  container: { flexGrow: 1, backgroundColor: colors.surface, paddingHorizontal: 24, paddingTop: 56, paddingBottom: 32 },
   top: { alignItems: 'center', marginBottom: 20 },
   title: { fontSize: 32, lineHeight: 40, fontWeight: '700', color: colors.primaryDark, textAlign: 'center', marginBottom: 10 },
   subtitle: { fontSize: 13, lineHeight: 20, color: colors.textBody, textAlign: 'center', paddingHorizontal: 8 },

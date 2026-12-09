@@ -8,6 +8,7 @@ import {
   Switch,
   Alert,
   TextInput,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthContext } from '../App';
@@ -20,6 +21,8 @@ import {
 } from '../services/notifications';
 import { useScreenTheme, useTheme } from '../theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import ProfileAvatar from '../components/ProfileAvatar';
+import { pickProfilePhoto, clearProfilePhoto, loadProfilePhoto } from '../services/profilePhoto';
 
 export default function SettingsScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
@@ -30,6 +33,30 @@ export default function SettingsScreen({ navigation }) {
   const [reminder, setReminder] = useState({ enabled: false, hour: 18, minute: 0 });
     const [examDateInput, setExamDateInput] = useState('');
   const [studyPrefs, setStudyPrefs] = useState(null);
+  const [photoUri, setPhotoUri] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    loadProfilePhoto().then((u) => { if (active) setPhotoUri(u); });
+    return () => { active = false; };
+  }, []);
+
+  const changePhoto = async () => {
+    const res = await pickProfilePhoto();
+    if (res.ok) {
+      setPhotoUri(res.uri);
+    } else if (res.reason === 'denied') {
+      Alert.alert('Photos access is off', 'Allow photo access in your phone settings to choose a profile picture, or add one later.', [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
+      ]);
+    }
+  };
+
+  const removePhoto = async () => {
+    await clearProfilePhoto(photoUri);
+    setPhotoUri(null);
+  };
 
     useEffect(() => {
       let active = true;
@@ -93,7 +120,19 @@ export default function SettingsScreen({ navigation }) {
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Account</Text>
-        <Text style={styles.value}>{user?.full_name || user?.name || 'Student'}</Text>
+        <View style={styles.accountRow}>
+          <ProfileAvatar user={user} size={52} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.value}>{user?.full_name || user?.name || 'Student'}</Text>
+            <Text style={styles.rowSub}>Profile photo is saved on this device.</Text>
+            <View style={styles.photoActions}>
+              <TouchableOpacity onPress={changePhoto}><Text style={styles.photoLink}>{photoUri ? 'Change photo' : 'Add photo'}</Text></TouchableOpacity>
+              {photoUri ? (
+                <TouchableOpacity onPress={removePhoto}><Text style={[styles.photoLink, { color: colors.danger }]}>Remove</Text></TouchableOpacity>
+              ) : null}
+            </View>
+          </View>
+        </View>
         <Text style={styles.rowSub}>{user?.email}</Text>
         {isStudent ? (
           <>
@@ -192,12 +231,15 @@ export default function SettingsScreen({ navigation }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white, padding: 20 },
+  container: { flex: 1, backgroundColor: colors.surface, padding: 20 },
   eyebrow: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 8 },
   title: { fontSize: 32, lineHeight: 40, fontWeight: '700', color: colors.primaryDark, marginBottom: 18 },
-  card: { backgroundColor: colors.white, borderRadius: 16, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: colors.line },
+  card: { backgroundColor: colors.surface, borderRadius: 16, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: colors.line },
   sectionTitle: { color: colors.primaryDark, fontWeight: '700', fontSize: 17, marginBottom: 12 },
   value: { color: colors.primaryDark, fontSize: 19, fontWeight: '700', marginBottom: 4 },
+  accountRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  photoActions: { flexDirection: 'row', gap: 18, marginTop: 8 },
+  photoLink: { color: colors.brand, fontSize: 13, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.line },
   rowFirst: { borderTopWidth: 0, paddingTop: 2 },
   rowLabel: { color: colors.textBody, fontSize: 14, fontWeight: '600' },
@@ -205,7 +247,7 @@ const makeStyles = (colors) => StyleSheet.create({
   switchRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.line },
   lengthRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  appearanceChip: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  appearanceChip: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   appearanceChipSelected: { borderColor: colors.brand, backgroundColor: colors.primarySoft },
   lengthText: { color: colors.muted, fontSize: 13, fontWeight: '700' },
   lengthTextSelected: { color: colors.brand },

@@ -62,7 +62,7 @@ export default function AdminAnalyticsScreen() {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white, padding: 16 },
+  container: { flex: 1, backgroundColor: colors.surface, padding: 16 },
   eyebrow: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 8 },
   title: { fontSize: 30, fontWeight: '700', color: colors.primaryDark, marginBottom: 4 },
   subtext: { color: colors.muted, fontSize: 13, lineHeight: 20, marginBottom: 16 },
@@ -73,7 +73,7 @@ const makeStyles = (colors) => StyleSheet.create({
   label: { color: colors.muted, fontSize: 12, marginTop: 4 },
   empty: { marginTop: 16, backgroundColor: colors.surfaceAlt, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.line },
   emptyText: { color: colors.muted, lineHeight: 20 },
-  allCard: { backgroundColor: colors.white, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.line, marginTop: 14 },
+  allCard: { backgroundColor: colors.surface, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.line, marginTop: 14 },
   allTitle: { color: colors.primaryDark, fontSize: 16, fontWeight: '700', marginBottom: 8 },
   allRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.line },
   allLabel: { color: colors.muted, fontSize: 13, fontWeight: '600', textTransform: 'capitalize' },

@@ -281,7 +281,7 @@ export default function ResultScreen({ route, navigation }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white, padding: 16 },
+  container: { flex: 1, backgroundColor: colors.surface, padding: 16 },
   centred: { justifyContent: 'center', alignItems: 'center' },
   subtext: { color: colors.muted, marginTop: 12 },
   scoreCard: {
@@ -306,7 +306,7 @@ const makeStyles = (colors) => StyleSheet.create({
   grey: { color: colors.muted },
   sectionTitle: { fontSize: 20, fontWeight: '700', color: colors.primaryDark, marginBottom: 12 },
   filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
-  filterChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  filterChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   filterChipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
   filterChipText: { color: colors.textBody, fontSize: 12, fontWeight: '600' },
   filterChipTextActive: { color: colors.primaryDark, fontWeight: '700' },
@@ -315,7 +315,7 @@ const makeStyles = (colors) => StyleSheet.create({
   shareBtnText: { color: colors.white, fontSize: 14, fontWeight: '700' },
   emptyCard: { backgroundColor: colors.surfaceAlt, borderRadius: 12, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: colors.line },
   emptyText: { color: colors.muted, textAlign: 'center' },
-  reviewCard: { borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, backgroundColor: colors.white },
+  reviewCard: { borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, backgroundColor: colors.surface },
   correctCard: { borderColor: '#BFE7C5', backgroundColor: '#F8FCF8' },
   wrongCard: { borderColor: '#F2CACA', backgroundColor: '#FFF9F9' },
   qNumber: { color: colors.brand, fontWeight: '700', marginBottom: 6 },

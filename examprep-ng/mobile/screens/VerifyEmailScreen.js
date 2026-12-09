@@ -99,7 +99,7 @@ export default function VerifyEmailScreen({ navigation, route }) {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.white }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.surface }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <View style={styles.top}>
           <BrandMark width={250} height={62} style={styles.logo} />
@@ -166,7 +166,7 @@ export default function VerifyEmailScreen({ navigation, route }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flexGrow: 1, backgroundColor: colors.white, paddingHorizontal: 24, paddingTop: 72, paddingBottom: 32 },
+  container: { flexGrow: 1, backgroundColor: colors.surface, paddingHorizontal: 24, paddingTop: 72, paddingBottom: 32 },
   top: { alignItems: 'center', marginBottom: 28 },
   logo: { marginBottom: 36 },
   title: { fontSize: 36, lineHeight: 44, fontWeight: '700', color: colors.primaryDark, textAlign: 'center', marginBottom: 10 },
@@ -176,7 +176,7 @@ const makeStyles = (colors) => StyleSheet.create({
   noticeText: { color: colors.danger, fontSize: 13, lineHeight: 18 },
   noticeTextOk: { color: colors.primaryDark },
   codeRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginBottom: 18 },
-  codeBox: { flex: 1, height: 56, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, color: colors.primaryDark, fontSize: 22, fontWeight: '700' },
+  codeBox: { flex: 1, height: 56, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, color: colors.primaryDark, fontSize: 22, fontWeight: '700' },
   codeBoxFilled: { borderColor: colors.primary },
   cta: { marginTop: 4 },
   link: { marginTop: 20, alignItems: 'center', paddingVertical: 6 },

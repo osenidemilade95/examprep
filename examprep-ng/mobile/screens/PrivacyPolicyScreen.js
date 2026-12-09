@@ -80,7 +80,7 @@ export default function PrivacyPolicyScreen() {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white },
+  container: { flex: 1, backgroundColor: colors.surface },
   content: { padding: 20, paddingBottom: 40 },
   top: { alignItems: 'center', marginBottom: 8 },
   title: { fontSize: 32, lineHeight: 40, fontWeight: '700', color: colors.primaryDark, textAlign: 'center' },

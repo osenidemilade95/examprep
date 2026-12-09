@@ -36,6 +36,12 @@
         {
           "contactsPermission": "Allow ExamPrep NG to choose who can reach you while you study."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow ExamPrep NG to access your photos to set your profile picture."
+        }
       ]
     ],
     "web": {

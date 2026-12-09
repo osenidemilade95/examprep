@@ -276,7 +276,7 @@ export default function AdminListScreen({ route, navigation }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white, padding: 16 },
+  container: { flex: 1, backgroundColor: colors.surface, padding: 16 },
   eyebrow: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 8 },
   title: { fontSize: 30, fontWeight: '700', color: colors.primaryDark, marginBottom: 4 },
   subtext: { color: colors.muted, fontSize: 13, lineHeight: 20, marginBottom: 16 },
@@ -293,12 +293,12 @@ const makeStyles = (colors) => StyleSheet.create({
   empty: { backgroundColor: colors.surfaceAlt, borderRadius: 16, padding: 24, alignItems: 'center', borderWidth: 1, borderColor: colors.line, gap: 8 },
   emptyTitle: { color: colors.primaryDark, fontSize: 17, fontWeight: '700' },
   emptyText: { color: colors.muted, textAlign: 'center', lineHeight: 20 },
-  card: { backgroundColor: colors.white, borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: colors.line },
+  card: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: colors.line },
   cardTitle: { color: colors.primaryDark, fontSize: 14, fontWeight: '700' },
   cardMeta: { color: colors.muted, fontSize: 12, marginTop: 4, lineHeight: 17 },
-  input: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: colors.primaryDark, fontSize: 14, marginTop: 10, marginBottom: 10 },
+  input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: colors.primaryDark, fontSize: 14, marginTop: 10, marginBottom: 10 },
   btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   chipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
   chipText: { color: colors.textBody, fontSize: 12, fontWeight: '600' },
   chipTextActive: { color: colors.primaryDark, fontWeight: '700' },

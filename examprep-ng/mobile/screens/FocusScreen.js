@@ -10,6 +10,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  Linking,
   View,
 } from 'react-native';
 import * as Contacts from 'expo-contacts';
@@ -60,6 +61,8 @@ export default function FocusScreen() {
   const [allowedApps, setAllowedApps] = useState(['phone', 'whatsapp', 'telegram']);
   const [contacts, setContacts] = useState([]);
   const [loadingContacts, setLoadingContacts] = useState(false);
+  const [permStatus, setPermStatus] = useState('unknown');
+  const [contactsError, setContactsError] = useState('');
   const [query, setQuery] = useState('');
   const [manualName, setManualName] = useState('');
   const [manualPhone, setManualPhone] = useState('');
@@ -70,6 +73,19 @@ export default function FocusScreen() {
     setSources(saved.sources);
     setAllowed(saved.allowed);
     setAllowedApps(Array.isArray(saved.allowedApps) && saved.allowedApps.length ? saved.allowedApps : ['phone', 'whatsapp', 'telegram']);
+    try {
+      const perm = await Contacts.getPermissionsAsync();
+      if (perm?.granted) {
+        setPermStatus('granted');
+        fetchContacts();
+      } else if (perm?.status === 'denied') {
+        setPermStatus('denied');
+      } else {
+        setPermStatus('undetermined');
+      }
+    } catch (_) {
+      setPermStatus('undetermined');
+    }
     setReady(true);
   }, []);
 
@@ -81,40 +97,45 @@ export default function FocusScreen() {
     if (user?.focus_mode_enabled) setEnabled(true);
   }, [user?.focus_mode_enabled]);
 
-  const loadContacts = useCallback(async () => {
+  const fetchContacts = useCallback(async () => {
     setLoadingContacts(true);
+    setContactsError('');
     try {
-      const permission = await Contacts.requestPermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert(
-          'Contacts access is off',
-          'Allow Contacts access in your phone settings to pick people from your contact list.',
-        );
-        return;
-      }
       if (typeof Contacts.getContactsAsync !== 'function') {
-        Alert.alert(
-          'Contact list unavailable',
-          'Use “Add by hand” below for now, or open this screen in the Expo Go app.',
-        );
+        setContactsError('Contact list unavailable on this device. Use Add by hand below.');
         return;
       }
       const result = await Contacts.getContactsAsync({
         fields: [Contacts.Fields.Name, Contacts.Fields.PhoneNumbers],
       });
-      setContacts(Array.isArray(result.data) ? result.data : []);
+      setContacts(Array.isArray(result?.data) ? result.data : []);
     } catch (_) {
-      Alert.alert('Could not load contacts', 'Try again, or add a person by hand.');
+      setContactsError('Could not load contacts. Tap Refresh, or add people by hand below.');
     } finally {
       setLoadingContacts(false);
     }
   }, []);
 
-  useEffect(() => {
-    if (enabled && sources.includes('contacts') && contacts.length === 0 && !loadingContacts) {
-      loadContacts();
+  const requestAccess = async () => {
+    setContactsError('');
+    try {
+      const permission = await Contacts.requestPermissionsAsync();
+      if (permission?.granted) {
+        setPermStatus('granted');
+        await fetchContacts();
+      } else {
+        setPermStatus('denied');
+      }
+    } catch (_) {
+      setContactsError('Could not open the contacts permission prompt. Try again, or add people by hand below.');
     }
-  }, [enabled, sources, contacts.length, loadingContacts, loadContacts]);
+  };
+
+  useEffect(() => {
+    if (permStatus === 'granted' && sources.includes('contacts') && contacts.length === 0 && !loadingContacts) {
+      fetchContacts();
+    }
+  }, [permStatus, sources, contacts.length, loadingContacts, fetchContacts]);
 
   const candidates = useMemo(() => {
     const rows = [];
@@ -333,21 +354,28 @@ export default function FocusScreen() {
         </Text>
       </View>
 
-      {enabled && sources.includes('contacts') ? (
+      {sources.includes('contacts') ? (
         <View style={styles.card}>
-          <View style={styles.row}>
-            <View style={styles.rowBody}>
-              <Text style={styles.rowTitle}>Phone contacts</Text>
-              <Text style={styles.rowDetail}>
-                {loadingContacts ? 'Loading…' : `${contacts.length} contacts found`}
-              </Text>
-            </View>
+          <Text style={styles.sectionTitle}>Phone contacts</Text>
+          <Text style={styles.rowDetail}>
+            {permStatus === 'granted'
+              ? (contactsError || (loadingContacts ? 'Loading contacts…' : `${contacts.length} contacts found — tap a person below to allow them`))
+              : permStatus === 'denied'
+                ? 'Contacts access is off, so your phone contacts are not loaded. You can allow access, open Settings, or add people by hand below.'
+                : 'Your phone contacts are not loaded yet.'}
+          </Text>
+          <View style={styles.contactActions}>
             {loadingContacts ? (
-              <ActivityIndicator color={colors.brand} />
+              <ActivityIndicator color={colors.brand} size="small" />
+            ) : permStatus === 'granted' ? (
+              <TouchableOpacity onPress={fetchContacts}><Text style={styles.link}>Refresh</Text></TouchableOpacity>
             ) : (
-              <TouchableOpacity onPress={loadContacts}>
-                <Text style={styles.link}>Refresh</Text>
-              </TouchableOpacity>
+              <>
+                <TouchableOpacity onPress={requestAccess}><Text style={styles.link}>Allow contacts access</Text></TouchableOpacity>
+                {permStatus === 'denied' ? (
+                  <TouchableOpacity onPress={() => Linking.openSettings().catch(() => {})}><Text style={styles.link}>Open Settings</Text></TouchableOpacity>
+                ) : null}
+              </>
             )}
           </View>
         </View>
@@ -423,8 +451,8 @@ export default function FocusScreen() {
 
 const makeStyles = (colors) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.white },
-    content: { padding: 20, paddingBottom: 48, backgroundColor: colors.white },
+    container: { flex: 1, backgroundColor: colors.surface },
+    content: { padding: 20, paddingBottom: 48, backgroundColor: colors.surface },
     centered: { alignItems: 'center', justifyContent: 'center' },
     title: { fontSize: 32, lineHeight: 40, fontWeight: '700', color: colors.primaryDark, marginBottom: 8 },
     section: { fontSize: 18, lineHeight: 24, fontWeight: '700', color: colors.primaryDark, marginTop: 24, marginBottom: 10 },
@@ -460,9 +488,10 @@ const makeStyles = (colors) =>
     checkOn: { backgroundColor: colors.brand, borderColor: colors.brand },
     checkText: { color: colors.white, fontSize: 13, fontWeight: '700' },
     link: { color: colors.brand, fontWeight: '600' },
+    contactActions: { flexDirection: 'row', gap: 22, marginTop: 12, alignItems: 'center' },
     dndLink: { paddingVertical: 12 },
     input: {
-      backgroundColor: colors.white,
+      backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.line,
       borderRadius: radius.input,

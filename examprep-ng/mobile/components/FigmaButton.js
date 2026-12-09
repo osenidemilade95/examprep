@@ -70,7 +70,7 @@ const makeStyles = (colors) =>
       borderColor: colors.primaryDark,
     },
     secondary: {
-      backgroundColor: colors.white,
+      backgroundColor: colors.surface,
       borderColor: colors.primary,
     },
     ghost: {

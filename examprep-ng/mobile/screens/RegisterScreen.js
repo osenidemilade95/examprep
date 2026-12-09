@@ -143,7 +143,7 @@ export default function RegisterScreen({ navigation, route }) {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.white }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.surface }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.top}>
           <BrandMark width={250} height={62} style={styles.logo} />
@@ -251,7 +251,7 @@ const makeStyles = (colors) =>
   StyleSheet.create({
     content: {
       flexGrow: 1,
-      backgroundColor: colors.white,
+      backgroundColor: colors.surface,
       paddingHorizontal: 24,
       paddingTop: 56,
       paddingBottom: 32,
@@ -263,7 +263,7 @@ const makeStyles = (colors) =>
   hint: { color: colors.muted, fontSize: 12, marginTop: -6, marginBottom: 4, paddingHorizontal: 2 },
   roleLabel: { color: colors.primaryDark, fontSize: 14, fontWeight: '600', marginBottom: 8 },
   roleRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
-  roleChip: { flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  roleChip: { flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   roleChipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
   roleChipText: { color: colors.textBody, fontSize: 14, fontWeight: '600' },
   roleChipTextActive: { color: colors.primaryDark, fontWeight: '700' },
@@ -283,7 +283,7 @@ const makeStyles = (colors) =>
       borderRadius: 12,
       borderWidth: 1,
       borderColor: colors.line,
-      backgroundColor: colors.white,
+      backgroundColor: colors.surface,
       color: colors.primaryDark,
       fontSize: 20,
       fontWeight: '700',

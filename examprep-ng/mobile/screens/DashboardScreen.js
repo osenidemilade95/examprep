@@ -9,6 +9,7 @@ import { fetchUsage, isProUser } from '../services/usageLimits';
 import { examNameOf, nameOf } from '../services/ui';
 import { radius, spacing, type, useScreenTheme } from '../theme';
 import BrandMark from '../components/BrandMark';
+import ProfileAvatar from '../components/ProfileAvatar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { computeStreak, sessionDateOf, daysUntil } from '../services/streaks';
 
@@ -111,7 +112,10 @@ export default function DashboardScreen({ navigation }) {
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <View style={styles.header}>
-        <View style={{ flex: 1 }}>
+        <TouchableOpacity onPress={() => navigation.navigate('Settings')} accessibilityLabel="Open your profile in Settings">
+          <ProfileAvatar user={user} size={44} />
+        </TouchableOpacity>
+        <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={styles.hello}>Hello, {firstName}!</Text>
           <Text style={styles.meta}>{examNameOf(user)} · {isPro ? 'Pro plan' : 'Free plan'}</Text>
         </View>
@@ -314,14 +318,14 @@ function ActionCard({ title, detail, icon, onPress, colors, styles }) {
 
 const makeStyles = (colors) =>
   StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.white },
+    root: { flex: 1, backgroundColor: colors.surface },
     content: { padding: 20, paddingBottom: 32 },
     header: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, marginTop: 8 },
     hello: { fontSize: 28, fontWeight: '700', color: colors.primaryDark },
     meta: { color: colors.muted, fontSize: 13, marginTop: 4 },
     avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
     streakRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
-    streakCard: { flex: 1, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14 },
+    streakCard: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14 },
     streakValue: { fontSize: 20, fontWeight: '700', color: colors.primaryDark, marginTop: 8 },
     streakLabel: { color: colors.primaryDark, fontSize: 12, fontWeight: '600', marginTop: 2 },
     streakMeta: { color: colors.muted, fontSize: 11, marginTop: 3, lineHeight: 15 },
@@ -334,7 +338,7 @@ const makeStyles = (colors) =>
   nextTitle: { color: colors.primaryDark, fontSize: 17, fontWeight: '700', marginTop: 4 },
   nextBtn: { backgroundColor: colors.brand, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, alignSelf: 'flex-start', marginTop: 12 },
   nextBtnText: { color: colors.white, fontSize: 13, fontWeight: '700' },
-  subjectCard: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14, marginBottom: 10 },
+  subjectCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14, marginBottom: 10 },
   subjectRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   subjectName: { color: colors.primaryDark, fontSize: 15, fontWeight: '700' },
   subjectPct: { color: colors.brand, fontSize: 15, fontWeight: '700' },
@@ -355,7 +359,7 @@ const makeStyles = (colors) =>
     heroBtn: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', backgroundColor: colors.brand, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12, gap: 8 },
     heroBtnText: { color: colors.white, fontSize: 15, fontWeight: '700' },
     stats: { flexDirection: 'row', gap: 10, marginBottom: 22 },
-    stat: { flex: 1, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14, alignItems: 'flex-start' },
+    stat: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14, alignItems: 'flex-start' },
     statIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
     statValue: { fontSize: 24, fontWeight: '700' },
     statLabel: { color: colors.muted, fontSize: 12, marginTop: 2 },
@@ -363,13 +367,13 @@ const makeStyles = (colors) =>
     runningCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, backgroundColor: colors.amberSoft, borderWidth: 1, borderColor: colors.amber, marginBottom: 16 },
     runningTitle: { color: colors.primaryDark, fontSize: 14, fontWeight: '700' },
     runningText: { color: colors.textBody, fontSize: 12, marginTop: 2 },
-    usageCard: { padding: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, marginBottom: 16, gap: 4 },
+    usageCard: { padding: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, marginBottom: 16, gap: 4 },
     usageTitle: { color: colors.primaryDark, fontSize: 16, fontWeight: '700', marginBottom: 4 },
     usageLine: { color: colors.textBody, fontSize: 13, lineHeight: 19 },
     usageHint: { color: colors.muted, fontSize: 12, marginTop: 4 },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
     actionCard: { width: '48%', backgroundColor: colors.surfaceAlt, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E8EEF8', minHeight: 132 },
-    actionIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', marginBottom: 14, borderWidth: 1, borderColor: colors.line },
+    actionIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginBottom: 14, borderWidth: 1, borderColor: colors.line },
     actionTitle: { color: colors.primaryDark, fontSize: 15, fontWeight: '700', marginBottom: 4 },
     actionDetail: { color: colors.muted, fontSize: 12, lineHeight: 17 },
     logout: { marginTop: 24, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, padding: 10 },

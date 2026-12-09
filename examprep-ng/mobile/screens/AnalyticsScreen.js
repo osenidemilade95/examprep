@@ -110,11 +110,11 @@ export default function AnalyticsScreen({ navigation }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white, padding: 16 },
+  container: { flex: 1, backgroundColor: colors.surface, padding: 16 },
   eyebrow: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 8 },
   title: { fontSize: 30, fontWeight: '700', color: colors.primaryDark, marginBottom: 4 },
   subtext: { color: colors.muted, fontSize: 13, lineHeight: 20, marginBottom: 16 },
-  trendCard: { backgroundColor: colors.white, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.line, marginBottom: 8 },
+  trendCard: { backgroundColor: colors.surface, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.line, marginBottom: 8 },
   trendTitle: { color: colors.primaryDark, fontSize: 16, fontWeight: '700' },
   trendMeta: { color: colors.muted, fontSize: 12, marginTop: 4 },
   barsRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginTop: 14, height: 48 },
