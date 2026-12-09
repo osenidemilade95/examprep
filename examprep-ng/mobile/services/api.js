@@ -4,6 +4,13 @@ import { tokenStore } from './tokenStore';
 export const API_URL =
   process.env.EXPO_PUBLIC_API_URL || 'https://examprep-ng-api.onrender.com';
 
+// Some carriers/DNS setups cannot resolve or reach onrender.com from the phone
+// (the same host also fails in the mobile browser). This proxy forwards to the
+// same backend over a different domain; used only after direct calls fail.
+export const FALLBACK_API_URL =
+  process.env.EXPO_PUBLIC_API_FALLBACK_URL ||
+  'https://8091-agrdg5yzcou664c2p63q54qfze.instabox.tech/api/v1';
+
 const api = axios.create({
   baseURL: `${API_URL}/api/v1`,
   // The backend runs on Render's free tier and cold-starts for 30-60s after
@@ -26,14 +33,22 @@ api.interceptors.response.use(
   (res) => res,
   async (err) => {
     const cfg = err?.config;
-    if (!err || !cfg || cfg.__coldStartRetried) throw err;
+    if (!err || !cfg) throw err;
     const status = err?.response?.status;
     const isNetworkFailure =
       !err.response || RETRYABLE_CODES.has(err.code) || status === 502 || status === 503 || status === 504;
     if (!isNetworkFailure) throw err;
-    cfg.__coldStartRetried = true;
-    await new Promise((r) => setTimeout(r, 3000));
-    return api(cfg);
+    if (!cfg.__coldStartRetried) {
+      cfg.__coldStartRetried = true;
+      await new Promise((r) => setTimeout(r, 3000));
+      return api(cfg);
+    }
+    if (!cfg.__fallbackTried && FALLBACK_API_URL) {
+      cfg.__fallbackTried = true;
+      cfg.baseURL = FALLBACK_API_URL;
+      return api(cfg);
+    }
+    throw err;
   },
 );
 
