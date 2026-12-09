@@ -8,8 +8,4 @@ dist/
 android/.gradle/
 android/build/
 android/app/build/
-android/app/.cxx/
-android/.kotlin/
-android/local.properties
-*.keystore
 ios/Pods/
