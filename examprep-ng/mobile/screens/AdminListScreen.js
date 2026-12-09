@@ -17,6 +17,7 @@ export default function AdminListScreen({ route, navigation }) {
   const [busyId, setBusyId] = useState(null);
   const [resolution, setResolution] = useState('');
   const [qSource, setQSource] = useState('');
+  const [rStatus, setRStatus] = useState('open');
   const [qStatus, setQStatus] = useState('');
   const [qSearch, setQSearch] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
@@ -26,7 +27,7 @@ export default function AdminListScreen({ route, navigation }) {
     try {
       let res; let key = 'users';
       if (type === 'teachers') { res = await adminAPI.teachers({ limit: 100 }); key = 'users'; }
-      else if (type === 'reports') { res = await adminAPI.reports({ status: 'open', limit: 100 }); key = 'reports'; }
+      else if (type === 'reports') { res = await adminAPI.reports({ status: rStatus, limit: 100 }); key = 'reports'; }
       else if (type === 'activity') { res = await adminAPI.reports({ status: 'resolved', limit: 50 }); key = 'reports'; }
       else if (type === 'payments') { res = await adminAPI.users({ limit: 100 }); key = 'users'; }
       else if (type === 'questions') { res = await adminAPI.questions({ limit: 100, ...(qSource ? { source: qSource } : {}), ...(qStatus ? { status: qStatus } : {}), ...(qSearch.trim() ? { search: qSearch.trim() } : {}) }); key = 'questions'; }
@@ -77,6 +78,25 @@ export default function AdminListScreen({ route, navigation }) {
     'The resolution note is emailed to the student who reported it.',
     () => act(r._id, () => adminAPI.resolveReport(r._id, action, resolution.trim() || 'Reviewed by an admin.'), 'Report closed.'));
 
+  const siblingsOf = (r) => {
+    const qid = String(r.question?._id || r.question_id || '');
+    if (!qid) return [r];
+    return items.filter((x) => String(x.question?._id || x.question_id || '') === qid && (x.status || 'open') === 'open');
+  };
+
+  const closeAllReports = (r) => {
+    const group = siblingsOf(r);
+    confirm(
+      'Resolve all reports for this question',
+      `${group.length} students reported this question. Fix it first if needed, then close every report with the same note.`,
+      () => act(r._id, async () => {
+        for (const sib of group) {
+          await adminAPI.resolveReport(sib._id, 'resolve', resolution.trim() || 'Reviewed by an admin.');
+        }
+      }, 'All reports closed.'),
+    );
+  };
+
   const setQuestionStatus = (q, status) => confirm(
     'Change question status', `Move this question to ${status}? Publishing needs an explanation and a topic.`,
     () => act(q._id, () => adminAPI.questionStatus(q._id, status), `Question is now ${status}.`));
@@ -114,8 +134,15 @@ export default function AdminListScreen({ route, navigation }) {
       {type === 'reports' ? (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Resolution note</Text>
-          <Text style={styles.cardMeta}>Emailed to the student when you close a report.</Text>
+          <Text style={styles.cardMeta}>Emailed to the student when you close a report. Fix the question first if the student is right — closing the last open report sends a flagged question back to published, unless you moved it to draft.</Text>
           <TextInput style={styles.input} value={resolution} onChangeText={setResolution} placeholder="e.g. The answer key said C. It is now B." placeholderTextColor={colors.muted} multiline />
+          <View style={styles.btnRow}>
+            {[['open', 'Open'], ['resolved', 'Resolved'], ['rejected', 'Rejected']].map(([v, label]) => (
+              <TouchableOpacity key={v} style={[styles.chip, rStatus === v && styles.chipActive]} onPress={() => setRStatus(v)}>
+                <Text style={[styles.chipText, rStatus === v && styles.chipTextActive]}>{label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
       ) : null}
 
@@ -186,14 +213,22 @@ export default function AdminListScreen({ route, navigation }) {
               </Text>
             ) : null}
             {type === 'reports' || type === 'activity' ? (
-              <Text style={styles.cardMeta} numberOfLines={3}>{item.reason || item.question?.stem_text || ''}</Text>
+              <>
+                <Text style={styles.cardMeta} numberOfLines={3}>{item.reason || item.question?.stem_text || ''}</Text>
+                <Text style={styles.cardMeta}>
+                  {[item.reporter?.full_name || item.reporter?.email || item.reported_by?.full_name || item.reported_by?.email || item.student?.full_name, item.question?.correct_option ? `Correct: ${item.question.correct_option}` : null, item.resolution].filter(Boolean).join('  ·  ')}
+                </Text>
+                {item.question?.explanation_text ? <Text style={styles.cardMeta} numberOfLines={2}>Explanation: {item.question.explanation_text}</Text> : null}
+              </>
             ) : null}
             <View style={styles.btnRow}>
               {type === 'teachers' && statusOf(item) !== 'approved' ? <Btn label={busy ? '…' : 'Approve'} disabled={busy} onPress={() => decideTeacher(item, 'approved')} /> : null}
               {type === 'teachers' && statusOf(item) !== 'rejected' ? <Btn label={busy ? '…' : 'Reject'} disabled={busy} danger onPress={() => decideTeacher(item, 'rejected')} /> : null}
               {type === 'reports' ? <>
+                {item.question?._id ? <Btn label="Fix question" disabled={busy} onPress={() => navigation?.navigate('AdminQuestion', { question: item.question })} /> : null}
                 <Btn label={busy ? '…' : 'Resolve'} disabled={busy} onPress={() => closeReport(item, 'resolve')} />
                 <Btn label={busy ? '…' : 'Reject'} disabled={busy} danger onPress={() => closeReport(item, 'reject')} />
+                {siblingsOf(item).length > 1 ? <Btn label={busy ? '…' : `Resolve all (${siblingsOf(item).length})`} disabled={busy} onPress={() => closeAllReports(item)} /> : null}
               </> : null}
               {type === 'questions' && (item.status === 'draft' || item.status === 'flagged') ? <Btn label={busy ? '…' : 'Mark reviewed'} disabled={busy} onPress={() => setQuestionStatus(item, 'reviewed')} /> : null}
               {type === 'questions' && item.status === 'reviewed' ? <>
