@@ -12,7 +12,8 @@ const LETTERS = ['A', 'B', 'C', 'D'];
 export default function AdminQuestionScreen({ route, navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const question = route.params?.question || null;
-  const editing = Boolean(question?._id);
+  const [savedId, setSavedId] = useState(question?._id || '');
+  const editing = Boolean(savedId);
   const [exams, setExams] = useState([]);
   const [examId, setExamId] = useState(question?.exam?._id || question?.exam_id || '');
   const [subjects, setSubjects] = useState([]);
@@ -61,14 +62,14 @@ export default function AdminQuestionScreen({ route, navigation }) {
   }, [subjectId]);
 
   useEffect(() => {
-    if (!editing) return;
-    adminAPI.question(question._id)
+    if (!savedId) return;
+    adminAPI.question(savedId)
       .then((res) => {
         const d = unwrap(res);
         setVersions(d.versions || d.question?.versions || d.history || []);
       })
       .catch(() => setVersions([]));
-  }, [editing]);
+  }, [savedId]);
 
   const Chip = ({ active, label, onPress }) => (
     <TouchableOpacity style={[styles.chip, active && styles.chipActive]} onPress={onPress}>
@@ -76,18 +77,46 @@ export default function AdminQuestionScreen({ route, navigation }) {
     </TouchableOpacity>
   );
 
+  const buildPayload = () => {
+    const payload = buildPayload();
+    return payload;
+  };
+
   const draftWithAi = async () => {
+    if (!examId || !subjectId) return Alert.alert('Exam and subject', 'Pick an exam and a subject first.');
+    if (!stem.trim() || !opts.A.trim() || !opts.B.trim() || !opts[correct]?.trim()) {
+      return Alert.alert('Add the question first', 'AI needs the question text, options A and B, and the correct answer.');
+    }
     setAiBusy(true);
+    let createdNow = false;
     try {
-      const data = unwrap(await adminAPI.draftExplanation(question._id));
+      let id = savedId;
+      if (!id) {
+        // The AI endpoint needs a saved question, so create the draft first.
+        const created = unwrap(await adminAPI.createQuestion(buildPayload()));
+        id = created._id || created.question?._id || created.id;
+        createdNow = Boolean(id);
+        if (!id) {
+          Alert.alert('Draft saved', 'The question was saved as a draft, but the server did not return its id. Open it from Exam Management and tap Draft with AI there.');
+          setAiBusy(false);
+          return;
+        }
+        setSavedId(id);
+      }
+      const data = unwrap(await adminAPI.draftExplanation(id));
       if (data.explanation) setExplanation(data.explanation);
       if (data.suggested_topic?._id) setTopicId(data.suggested_topic._id);
       Alert.alert(
         data.agrees_with_answer === false ? 'AI disagrees with the answer key' : 'Draft ready',
-        data.warning || 'Check the draft, edit it if needed, then save.'
+        data.warning || 'Check the draft, edit it if needed, then tap Save changes.',
       );
     } catch (e) {
-      Alert.alert('AI unavailable', e?.response?.data?.error?.message || 'Write the explanation yourself.');
+      Alert.alert(
+        'AI unavailable',
+        createdNow
+          ? 'Draft saved, but AI could not run right now. Write the explanation yourself, or retry from Exam Management.'
+          : (e?.response?.data?.error?.message || 'Write the explanation yourself.'),
+      );
     } finally { setAiBusy(false); }
   };
 
@@ -110,7 +139,7 @@ export default function AdminQuestionScreen({ route, navigation }) {
     if (editing && reason.trim()) payload.reason = reason.trim();
     setBusy(true);
     try {
-      if (editing) await adminAPI.updateQuestion(question._id, payload);
+      if (editing) await adminAPI.updateQuestion(savedId, payload);
       else await adminAPI.createQuestion(payload);
       Alert.alert(editing ? 'Question saved' : 'Question saved as draft', editing ? 'Your changes are saved.' : 'It stays a draft until it is reviewed and published in Exam Management.', [{ text: 'OK', onPress: () => navigation.goBack() }]);
     } catch (e) {
@@ -175,7 +204,7 @@ export default function AdminQuestionScreen({ route, navigation }) {
       <Text style={styles.title}>{editing ? 'Edit Question' : 'New Question'}</Text>
       <Text style={styles.subtext}>{editing ? `Status: ${question.status || 'draft'}. ${question.status === 'published' ? 'Published questions may be locked by the server.' : ''}` : 'Saved as a draft. Review and publish it from Exam Management.'}</Text>
 
-      <Text style={styles.label}>Exam</Text>
+      <Text style={styles.label}>Exam type (JAMB / WAEC)</Text>
       <View style={styles.chipRow}>{exams.map((e) => <Chip key={idOf(e)} active={String(examId) === String(idOf(e))} label={nameOf(e)} onPress={() => setExamId(idOf(e))} />)}</View>
 
       <Text style={styles.label}>Subject</Text>
@@ -199,10 +228,10 @@ export default function AdminQuestionScreen({ route, navigation }) {
       <View style={styles.chipRow}>{LETTERS.map((l) => <Chip key={l} active={correct === l} label={l} onPress={() => setCorrect(l)} />)}</View>
 
       <FigmaInput label="Explanation" value={explanation} onChangeText={setExplanation} placeholder="Why this answer is correct…" multiline />
-      {editing ? <FigmaButton title={aiBusy ? 'Drafting…' : 'Draft explanation with AI'} onPress={draftWithAi} loading={aiBusy} /> : null}
+      <FigmaButton title={aiBusy ? 'Drafting…' : 'Draft explanation with AI'} onPress={draftWithAi} loading={aiBusy} />
       {editing ? <FigmaInput label="Reason for change (optional)" value={reason} onChangeText={setReason} placeholder="e.g. The answer key was wrong" /> : null}
 
-      {editing ? (
+      {question?._id ? (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Question details</Text>
           <Text style={styles.cardMeta}>Source: {String(question.source || 'manual').toUpperCase()} · Status: {question.status || 'draft'}{question.version != null ? ` · Version ${question.version}` : question.version_number != null ? ` · Version ${question.version_number}` : ''}</Text>
