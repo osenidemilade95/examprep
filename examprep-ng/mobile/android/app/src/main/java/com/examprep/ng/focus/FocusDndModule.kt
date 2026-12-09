@@ -10,7 +10,7 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableArray
 
-class FocusDndModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
+class FocusDndModule(private val reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
   override fun getName(): String = "FocusDnd"
 
   private fun manager(): NotificationManager =
@@ -33,7 +33,6 @@ class FocusDndModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
       }
       reactContext.startActivity(intent)
     } catch (e: Exception) {
-      // Fall back to app notification settings if the policy screen is unavailable.
       try {
         val fallback = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
           putExtra(Settings.EXTRA_APP_PACKAGE, reactContext.packageName)
@@ -55,17 +54,13 @@ class FocusDndModule(reactContext: ReactApplicationContext) : ReactContextBaseJa
       }
       if (enabled) {
         val apps = allowedApps?.let { arr -> (0 until arr.size()).mapNotNull { arr.getString(it) } } ?: emptyList()
-        val allowCalls = apps.any { it.contains("phone", ignoreCase = true) }
-        val allowMessages = apps.any { it.contains("whatsapp", ignoreCase = true) || it.contains("telegram", ignoreCase = true) }
-        val policy = NotificationManager.Policy(
-          if (allowCalls) NotificationManager.Policy.PRIORITY_CATEGORY_CALLS else 0,
-          if (allowMessages) NotificationManager.Policy.PRIORITY_CATEGORY_MESSAGES else 0,
-          NotificationManager.Policy.PRIORITY_SENDERS_ANY,
-          NotificationManager.Policy.PRIORITY_SENDERS_ANY,
-          0
-        )
-        nm.policy = policy
-        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        // No priority apps/contacts allowed through = total silence; otherwise priority mode
+        // (system still applies the user's own priority exceptions for calls/messages).
+        if (apps.isEmpty()) {
+          nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_NONE)
+        } else {
+          nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        }
       } else {
         nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
       }
