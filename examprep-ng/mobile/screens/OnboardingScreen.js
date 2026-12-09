@@ -67,12 +67,24 @@ export default function OnboardingScreen({ navigation }) {
 
   const toggleSubject = (id) => {
     setMessage('');
-    setSelectedSubjects((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]);
+    setSelectedSubjects((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id);
+      const examNow = exams.find((e) => e._id === examId);
+      const jambNow = /jamb/i.test(`${examNow?.name || ''} ${examNow?.code || ''}`);
+      const maxNow = jambNow ? 4 : 6;
+      if (prev.length >= maxNow) {
+        setMessage(jambNow ? 'JAMB allows a maximum of 4 subjects. Deselect one to choose another.' : 'You can choose up to 6 subjects. Deselect one to choose another.');
+        return prev;
+      }
+      return [...prev, id];
+    });
   };
 
   const submit = async () => {
-    if (!examId || selectedSubjects.length < 4) {
-      setMessage('Choose an exam and at least 4 subjects.');
+    const examNow = exams.find((e) => e._id === examId);
+    const jambNow = /jamb/i.test(`${examNow?.name || ''} ${examNow?.code || ''}`);
+    if (!examId || selectedSubjects.length < 4 || (jambNow && selectedSubjects.length !== 4)) {
+      setMessage(jambNow ? 'Choose exactly 4 subjects for JAMB.' : 'Choose an exam and between 4 and 6 subjects.');
       return;
     }
     setSaving(true);
@@ -124,6 +136,10 @@ export default function OnboardingScreen({ navigation }) {
     );
   }
 
+  const selectedExam = exams.find((e) => e._id === examId);
+  const isJamb = /jamb/i.test(`${selectedExam?.name || ''} ${selectedExam?.code || ''}`);
+  const maxSubjects = isJamb ? 4 : 6;
+
   const stepIndex = step === 'exam' ? 1 : step === 'subjects' ? 2 : 3;
   const stepTotal = 3;
 
@@ -137,7 +153,7 @@ export default function OnboardingScreen({ navigation }) {
         </Text>
         <Text style={styles.subtitle}>
           {step === 'exam' && 'Choose the exam you are preparing for.'}
-          {step === 'subjects' && 'Pick at least 4 subjects you want to study.'}
+          {step === 'subjects' && (isJamb ? 'Choose exactly 4 subjects for JAMB (English included).' : 'Pick between 4 and 6 subjects you want to study.')}
           {step === 'prefs' && "Let's create a study routine that works for you."}
         </Text>
       </View>
@@ -177,8 +193,8 @@ export default function OnboardingScreen({ navigation }) {
               );
             })}
           </View>
-          <Text style={styles.counter}>{selectedSubjects.length} selected</Text>
-          <FigmaButton title="Continue" onPress={() => selectedSubjects.length >= 4 ? setStep('prefs') : setMessage('Choose at least 4 subjects.')} style={{ marginTop: 18 }} />
+          <Text style={styles.counter}>{selectedSubjects.length} of {maxSubjects} selected</Text>
+          <FigmaButton title="Continue" onPress={() => (isJamb ? selectedSubjects.length === 4 : selectedSubjects.length >= 4 && selectedSubjects.length <= 6) ? setStep('prefs') : setMessage(isJamb ? 'Choose exactly 4 subjects for JAMB.' : 'Choose between 4 and 6 subjects.')} style={{ marginTop: 18 }} />
           <TouchableOpacity style={styles.secondaryLink} onPress={() => setStep('exam')}><Text style={styles.secondaryText}>Back</Text></TouchableOpacity>
         </>
       )}
