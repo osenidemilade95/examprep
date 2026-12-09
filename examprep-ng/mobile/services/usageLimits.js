@@ -1,8 +1,10 @@
 import { authAPI, unwrap } from './api';
+import { isProUser } from './plan';
+
+export { isProUser };
 
 // The server owns the free plan limits (per exam and subject, 403 QUOTA_EXCEEDED). The app only reads them.
 
-export const isProUser = (user) => user?.plan_tier === 'pro';
 
 // leave examId out for the target exam
 export const fetchUsage = async (examId) => unwrap(await authAPI.usage(examId));

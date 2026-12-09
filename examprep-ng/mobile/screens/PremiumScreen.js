@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useScreenTheme } from '../theme';
 import FigmaButton from '../components/FigmaButton';
@@ -26,7 +26,7 @@ export default function PremiumScreen({ navigation }) {
             </View>
           ))}
         </View>
-        <FigmaButton title="Continue to Payment" onPress={() => navigation.navigate('CardPayment')} style={{ marginTop: 22 }} />
+        <FigmaButton title="Ask an admin to upgrade" onPress={() => Alert.alert('Admin-managed upgrades', 'Payments are not connected yet. An admin can upgrade your account to Pro — contact support with your account email.')} style={{ marginTop: 22 }} />
       </View>
 
       <TouchableOpacity style={styles.restore} onPress={() => {}}>

@@ -14,6 +14,7 @@ import { authAPI, catalogAPI, unwrap, unwrapList } from '../services/api';
 import { needsStudentOnboarding } from '../services/authGate';
 import FigmaButton from '../components/FigmaButton';
 import BrandMark from '../components/BrandMark';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const err = (e, fallback) => e?.response?.data?.error?.message || fallback;
 const GOALS = ['Improve my understanding', 'Pass my exam', 'Practice daily', 'Build confidence'];
@@ -74,6 +75,8 @@ export default function OnboardingScreen({ navigation }) {
     setMessage('');
     try {
       const res = await authAPI.completeOnboarding(examId, selectedSubjects);
+      // The settings API only accepts focus_mode_enabled, so goal/time are kept on this device.
+      await AsyncStorage.setItem('study_prefs_v1', JSON.stringify({ goal, studyTime })).catch(() => {});
       const saved = unwrap(res).user;
       let fresh = await refreshUser();
       if (!fresh || needsStudentOnboarding(fresh)) fresh = saved;
