@@ -14,6 +14,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useScreenTheme } from '../theme';
 import { AuthContext } from '../App';
 import { catalogAPI, sessionAPI, unwrap, unwrapList } from '../services/api';
+import { applySessionDnd } from '../services/focusDnd';
 import { confirmAction, examIdOf, idOf, nameOf, optionRows } from '../services/ui';
 import { fetchUsage, isProUser, isQuotaError, subjectUsage } from '../services/usageLimits';
 
@@ -98,6 +99,7 @@ export default function PracticeScreen({ route, navigation }) {
   }, [examId, subjectId]);
 
   const begin = ({ list, id }) => {
+    applySessionDnd(user);
     const saved = list.filter((q) => q.selected_option);
     const firstOpen = list.findIndex((q) => !q.selected_option);
     const at = firstOpen >= 0 ? firstOpen : list.length - 1;

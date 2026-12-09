@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { AuthContext } from '../App';
 import { useFocusEffect } from '@react-navigation/native';
 import { analyticsAPI, unwrap } from '../services/api';
-import { fetchHistory, findRunningMock, resumeSession, averageScore, finishedSessions } from '../services/history';
+import { fetchHistory, findRunningMock, findRunningPractice, resumeSession, averageScore, finishedSessions } from '../services/history';
 import { fetchUsage, isProUser } from '../services/usageLimits';
 import { examNameOf, nameOf } from '../services/ui';
 import { radius, spacing, type, useScreenTheme } from '../theme';
@@ -17,6 +17,7 @@ export default function DashboardScreen({ navigation }) {
   const { user, confirmLogout } = useContext(AuthContext);
   const [stats, setStats] = useState({ sessions: null, strong: null, weak: null });
   const [running, setRunning] = useState(null);
+  const [runningPractice, setRunningPractice] = useState(null);
   const [usage, setUsage] = useState(null);
   const [streak, setStreak] = useState(null);
   const [avgScore, setAvgScore] = useState(null);
@@ -44,6 +45,7 @@ export default function DashboardScreen({ navigation }) {
           weak: masteryData ? rows.filter((row) => row.status === 'weak').length : null,
         });
         setRunning(history ? findRunningMock(history.sessions) || null : null);
+        setRunningPractice(history ? findRunningPractice(history.sessions) || null : null);
         setUsage(today);
         setStreak(computeStreak((history?.sessions || []).map(sessionDateOf)));
         setAvgScore(averageScore(history?.sessions || []));
@@ -125,6 +127,17 @@ export default function DashboardScreen({ navigation }) {
           <View style={{ flex: 1 }}>
             <Text style={styles.runningTitle}>Your {nameOf(running.subject)} mock is still running</Text>
             <Text style={styles.runningText}>Tap to continue. The timer keeps going.</Text>
+          </View>
+          <Ionicons name="arrow-forward" size={18} color={colors.primaryDark} />
+        </TouchableOpacity>
+      ) : null}
+
+      {runningPractice ? (
+        <TouchableOpacity style={[styles.runningCard, { marginTop: running ? 0 : 0 }]} activeOpacity={0.85} onPress={() => resumeSession(navigation, runningPractice)}>
+          <Ionicons name="bulb-outline" size={20} color={colors.brand} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.runningTitle}>Your {nameOf(runningPractice.subject)} practice is still running</Text>
+            <Text style={styles.runningText}>Tap to continue where you stopped. Your answers are saved.</Text>
           </View>
           <Ionicons name="arrow-forward" size={18} color={colors.primaryDark} />
         </TouchableOpacity>

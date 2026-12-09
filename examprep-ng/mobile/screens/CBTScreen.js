@@ -15,6 +15,7 @@ import { catalogAPI, sessionAPI, unwrap, unwrapList } from '../services/api';
 import { confirmAction, examIdOf, idOf, nameOf, optionRows } from '../services/ui';
 import { fetchUsage, isProUser, isQuotaError, subjectUsage } from '../services/usageLimits';
 import { fetchHistory, findRunningMock } from '../services/history';
+import { applySessionDnd } from '../services/focusDnd';
 import { Ionicons } from '@expo/vector-icons';
 import FigmaButton from '../components/FigmaButton';
 
@@ -218,6 +219,7 @@ export default function CBTScreen({ route, navigation }) {
   }, [sessionId]);
 
   const beginSession = ({ list, id, ids = [], qMap = {}, seconds, study = false }) => {
+    applySessionDnd(user);
     const saved = list.filter((q) => q.selected_option);
     const firstOpen = list.findIndex((q) => !q.selected_option);
     setQuestions(list);
