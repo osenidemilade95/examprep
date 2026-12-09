@@ -24,7 +24,6 @@ export default function ErrorReportingScreen({ navigation, route }) {
     try {
       await reportsAPI.reportQuestion(questionId, reason.slice(0, 1000));
       setSent(true);
-      Alert.alert('Report sent', 'Thank you. An admin will review this question.', [{ text: 'OK', onPress: () => navigation.goBack() }]);
     } catch (e) {
       const msg = e?.response?.data?.error?.message || 'Could not send report. Please try again.';
       Alert.alert('Report not sent', msg);
@@ -32,6 +31,19 @@ export default function ErrorReportingScreen({ navigation, route }) {
       setLoading(false);
     }
   };
+
+  if (sent) {
+    return (
+      <View style={styles.container}>
+        <View style={[styles.iconWrap, { backgroundColor: colors.successSoft }]}>
+          <Ionicons name="checkmark" size={34} color={colors.successDeep} />
+        </View>
+        <Text style={styles.title}>Report Sent!</Text>
+        <Text style={styles.subtext}>Thank you. Your report has been received. An admin will review this question and email you the outcome.</Text>
+        <FigmaButton title="Done" onPress={() => navigation.goBack()} style={{ marginTop: 8 }} />
+      </View>
+    );
+  }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>

@@ -51,6 +51,7 @@ export default function PracticeScreen({ route, navigation }) {
   const [currentQ, setCurrentQ] = useState(0);
   const [answers, setAnswers] = useState({});
   const [feedback, setFeedback] = useState(null);
+  const [flags, setFlags] = useState({});
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(false);
 
@@ -108,9 +109,10 @@ export default function PracticeScreen({ route, navigation }) {
     setSessionId(id);
     setCurrentQ(at);
     setAnswers(Object.fromEntries(saved.map((q) => [q._id, q.selected_option])));
+    setFlags(Object.fromEntries(list.filter((q) => q.is_flagged_for_review).map((q) => [q._id, true])));
     setFeedback(current?.selected_option ? { isCorrect: current.is_correct, correctAnswer: current.correct_option, explanation: current.explanation_text } : null);
   };
-  const resetToSetup = useCallback(() => { setQuestions([]); setSessionId(null); setCurrentQ(0); setAnswers({}); setFeedback(null); setChecking(false); setLoading(false); }, []);
+  const resetToSetup = useCallback(() => { setQuestions([]); setSessionId(null); setCurrentQ(0); setAnswers({}); setFeedback(null); setFlags({}); setChecking(false); setLoading(false); }, []);
   // Only coming back from the result resets the screen. Switching tabs keeps the session.
   useFocusEffect(useCallback(() => {
     if (returningFromResult.current) { resetToSetup(); returningFromResult.current = false; }
@@ -194,6 +196,18 @@ export default function PracticeScreen({ route, navigation }) {
     } catch (_) { Alert.alert('Could not finish practice', 'Check your connection and try again.'); }
   };
 
+  const toggleFlag = async (question) => {
+    if (!sessionId || checking) return;
+    const next = !flags[question._id];
+    setFlags((prev) => ({ ...prev, [question._id]: next }));
+    try {
+      await sessionAPI.answer(sessionId, { question_id: question._id, is_flagged_for_review: next });
+    } catch (_) {
+      setFlags((prev) => ({ ...prev, [question._id]: !next }));
+      Alert.alert('Flag was not saved', 'Check your connection and tap Flag again.');
+    }
+  };
+
   const nextQuestion = () => {
     if (currentQ < questions.length - 1) { setCurrentQ(currentQ + 1); setFeedback(null); }
     else completeSession();
@@ -213,7 +227,9 @@ export default function PracticeScreen({ route, navigation }) {
               <Ionicons name="arrow-back" size={22} color={colors.primaryDark} />
             </TouchableOpacity>
             <Text style={styles.qCounter}>Question {currentQ + 1} of {questions.length}</Text>
-            <View style={{ width: 36 }} />
+            <TouchableOpacity onPress={() => toggleFlag(q)} style={[styles.backBtn, flags[q._id] && styles.flagBtnActive]} accessibilityLabel={flags[q._id] ? 'Unflag this question' : 'Flag this question for review'} testID="practice-flag">
+              <Ionicons name={flags[q._id] ? 'flag' : 'flag-outline'} size={20} color={flags[q._id] ? colors.amberStrong : colors.primaryDark} />
+            </TouchableOpacity>
           </View>
           <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${progress}%` }]} /></View>
           <Text style={styles.topic}>{nameOf(q.topic || pickedSubjectName || 'Practice')}</Text>
@@ -371,6 +387,7 @@ const makeStyles = (colors) =>
     qTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
     backBtn: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
     qCounter: { color: colors.primaryDark, fontSize: 16, fontWeight: '700' },
+    flagBtnActive: { backgroundColor: colors.amberSoft, borderColor: colors.amber } ,
     progressTrack: { height: 8, borderRadius: 999, backgroundColor: '#E8EEF8', overflow: 'hidden' },
     progressFill: { height: '100%', borderRadius: 999, backgroundColor: colors.brand },
     topic: { color: colors.muted, fontSize: 12, marginTop: 10 },
