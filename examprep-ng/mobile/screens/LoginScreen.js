@@ -13,11 +13,18 @@ export default function LoginScreen({ navigation, route }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [slowHint, setSlowHint] = useState(false);
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
     if (route.params?.notice) setNotice(route.params.notice);
   }, [route.params?.notice]);
+
+  useEffect(() => {
+    if (!loading) { setSlowHint(false); return undefined; }
+    const id = setTimeout(() => setSlowHint(true), 8000);
+    return () => clearTimeout(id);
+  }, [loading]);
 
   const handleLogin = async () => {
     setNotice('');
@@ -83,6 +90,7 @@ export default function LoginScreen({ navigation, route }) {
         </TouchableOpacity>
 
         <FigmaButton title="Log In" onPress={handleLogin} loading={loading} style={styles.cta} />
+        {slowHint ? <Text style={styles.hint}>Still waking the server — the first load can take up to a minute. Keep this screen open.</Text> : null}
 
         <TouchableOpacity onPress={() => navigation.navigate('Register')} style={styles.link}>
           <Text style={styles.linkText}>Don't have an account? <Text style={styles.linkAccent}>Sign Up</Text></Text>
@@ -105,6 +113,7 @@ const makeStyles = (colors) =>
     logo: { marginBottom: 36 },
     title: { fontSize: 36, lineHeight: 44, fontWeight: '700', color: colors.primaryDark, marginBottom: 10, textAlign: 'center' },
     subtitle: { fontSize: 13, lineHeight: 20, color: colors.textBody, textAlign: 'center' },
+  hint: { color: colors.muted, fontSize: 12, marginTop: 10, textAlign: 'center', lineHeight: 17 },
     notice: { backgroundColor: colors.dangerSoft, borderLeftWidth: 3, borderLeftColor: colors.danger, padding: 12, borderRadius: 8, marginBottom: 16 },
     noticeText: { color: colors.danger, fontSize: 13, lineHeight: 18 },
     forgotLink: { alignSelf: 'flex-start', marginTop: -2, marginBottom: 28 },

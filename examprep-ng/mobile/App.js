@@ -53,7 +53,7 @@ import SimpleInfoScreen from './screens/SimpleInfoScreen';
 import CreateClassScreen from './screens/CreateClassScreen';
 import TeacherLoginScreen from './screens/TeacherLoginScreen';
 
-import { authAPI, API_URL } from './services/api';
+import { authAPI, API_URL, pingHealth } from './services/api';
 import { needsStudentOnboarding } from './services/authGate';
 import { confirmAction } from './services/ui';
 
@@ -321,6 +321,11 @@ function AppShell() {
       // A failed probe means we cannot trust live data; use the no-internet state.
       setIsOffline(true);
     }
+  }, []);
+
+  useEffect(() => {
+    // Wake the sleeping backend now, while the user is still on Welcome.
+    pingHealth();
   }, []);
 
   useEffect(() => {

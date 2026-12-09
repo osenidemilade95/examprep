@@ -1,4 +1,4 @@
-import React, { useContext, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -38,9 +38,16 @@ export default function RegisterScreen({ navigation }) {
   });
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
+  const [slowHint, setSlowHint] = useState(false);
   const [notice, setNotice] = useState(null); // { text, ok }
   const inputs = useRef([]);
   const code = digits.join('');
+
+  useEffect(() => {
+    if (!loading) { setSlowHint(false); return undefined; }
+    const id = setTimeout(() => setSlowHint(true), 8000);
+    return () => clearTimeout(id);
+  }, [loading]);
 
   const submitDetails = async () => {
     setNotice(null);
@@ -165,6 +172,7 @@ export default function RegisterScreen({ navigation }) {
               ))}
             </View>
             <FigmaButton title="Verify & Continue" onPress={submitOtp} loading={loading} style={styles.cta} />
+            {slowHint ? <Text style={styles.hint}>Still waking the server — the first load can take up to a minute. Keep this screen open.</Text> : null}
             <TouchableOpacity style={styles.link} onPress={resendCode} disabled={loading}>
               <Text style={styles.linkText}>Resend code</Text>
             </TouchableOpacity>
@@ -203,6 +211,7 @@ export default function RegisterScreen({ navigation }) {
             />
             <Text style={styles.hint}>Must be at least 8 characters</Text>
             <FigmaButton title="Create Account" onPress={submitDetails} loading={loading} style={styles.cta} />
+            {slowHint ? <Text style={styles.hint}>Still waking the server — the first load can take up to a minute. Keep this screen open.</Text> : null}
             <TouchableOpacity onPress={() => navigation.navigate('Login')} style={styles.link}>
               <Text style={styles.linkText}>
                 I already have an account? <Text style={styles.linkAccent}>Log in</Text>

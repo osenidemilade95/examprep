@@ -49,6 +49,10 @@ export const unwrapList = (res, key) => {
   return [];
 };
 
+// Render free tier sleeps when idle; the first call can take 20-60s while it
+// wakes. Fire this on app launch so the server is awake before the user acts.
+export const pingHealth = () => api.get('/health', { timeout: 45000 }).catch(() => null);
+
 export const authAPI = {
   register: (data) => api.post('/auth/register', data),
   verifyOtp: (email, code) => api.post('/auth/verify-otp', { email, code }),
