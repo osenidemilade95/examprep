@@ -18,6 +18,7 @@ export default function AdminListScreen({ route, navigation }) {
   const [resolution, setResolution] = useState('');
   const [qSource, setQSource] = useState('');
   const [rStatus, setRStatus] = useState('open');
+  const [tStatus, setTStatus] = useState('');
   const [qStatus, setQStatus] = useState('');
   const [qSearch, setQSearch] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
@@ -26,7 +27,7 @@ export default function AdminListScreen({ route, navigation }) {
     setLoading(true); setError('');
     try {
       let res; let key = 'users';
-      if (type === 'teachers') { res = await adminAPI.teachers({ limit: 100 }); key = 'users'; }
+      if (type === 'teachers') { res = await adminAPI.teachers({ limit: 100, ...(tStatus ? { status: tStatus } : {}) }); key = 'users'; }
       else if (type === 'reports') { res = await adminAPI.reports({ status: rStatus, limit: 100 }); key = 'reports'; }
       else if (type === 'activity') { res = await adminAPI.reports({ status: 'resolved', limit: 50 }); key = 'reports'; }
       else if (type === 'payments') { res = await adminAPI.users({ limit: 100 }); key = 'users'; }
@@ -128,6 +129,14 @@ export default function AdminListScreen({ route, navigation }) {
           <Text style={styles.cardMeta}>Sends a sign-up link that lasts 48 hours.</Text>
           <TextInput style={styles.input} value={inviteEmail} onChangeText={setInviteEmail} placeholder="Email address" placeholderTextColor={colors.muted} keyboardType="email-address" autoCapitalize="none" />
           <Btn label={busyId === 'invite' ? 'Sending…' : 'Send invite'} disabled={busyId === 'invite'} onPress={invite} />
+          <Text style={[styles.cardMeta, { marginTop: 14 }]}>Review applications</Text>
+          <View style={styles.btnRow}>
+            {[['', 'All'], ['pending', 'Pending review'], ['approved', 'Approved'], ['rejected', 'Rejected']].map(([v, label]) => (
+              <TouchableOpacity key={v} style={[styles.chip, tStatus === v && styles.chipActive]} onPress={() => setTStatus(v)}>
+                <Text style={[styles.chipText, tStatus === v && styles.chipTextActive]}>{label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
       ) : null}
 

@@ -25,7 +25,7 @@ const err = (e, fallback) => {
   return fallback;
 };
 
-export default function RegisterScreen({ navigation }) {
+export default function RegisterScreen({ navigation, route }) {
   const { colors, styles } = useScreenTheme(makeStyles);
 
   const [step, setStep] = useState('details'); // details | otp
@@ -34,7 +34,7 @@ export default function RegisterScreen({ navigation }) {
     email: '',
     phone: '',
     password: '',
-    role: 'student',
+    role: route?.params?.role === 'teacher' ? 'teacher' : 'student',
   });
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
@@ -189,6 +189,20 @@ export default function RegisterScreen({ navigation }) {
           </>
         ) : (
           <>
+            <Text style={styles.roleLabel}>I am a</Text>
+            <View style={styles.roleRow}>
+              {['student', 'teacher'].map((r) => {
+                const active = form.role === r;
+                return (
+                  <TouchableOpacity key={r} onPress={() => setForm((s) => ({ ...s, role: r }))} style={[styles.roleChip, active && styles.roleChipActive]} accessibilityRole="radio" accessibilityState={{ selected: active }}>
+                    <Text style={[styles.roleChipText, active && styles.roleChipTextActive]}>{r === 'student' ? 'Student' : 'Teacher'}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {form.role === 'teacher' ? (
+              <Text style={styles.hint}>Teacher accounts start in review. An admin approves them before classes unlock — you'll be emailed the outcome.</Text>
+            ) : null}
             <FigmaInput
               label="Username"
               value={form.full_name}
@@ -247,6 +261,12 @@ const makeStyles = (colors) =>
     title: { fontSize: 36, lineHeight: 44, fontWeight: '700', color: colors.primaryDark, marginBottom: 10, textAlign: 'center' },
     subtitle: { fontSize: 13, lineHeight: 20, color: colors.textBody, textAlign: 'center', paddingHorizontal: 12 },
   hint: { color: colors.muted, fontSize: 12, marginTop: -6, marginBottom: 4, paddingHorizontal: 2 },
+  roleLabel: { color: colors.primaryDark, fontSize: 14, fontWeight: '600', marginBottom: 8 },
+  roleRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  roleChip: { flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  roleChipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
+  roleChipText: { color: colors.textBody, fontSize: 14, fontWeight: '600' },
+  roleChipTextActive: { color: colors.primaryDark, fontWeight: '700' },
     notice: { backgroundColor: colors.dangerSoft, borderLeftWidth: 3, borderLeftColor: colors.danger, padding: 12, borderRadius: 8, marginBottom: 16 },
     noticeOk: { backgroundColor: colors.primarySoft, borderLeftColor: colors.brand },
     noticeText: { color: colors.danger, fontSize: 13, lineHeight: 18 },
