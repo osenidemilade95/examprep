@@ -41,10 +41,10 @@ export default function TeacherDashboardScreen({ navigation }) {
         <Text style={styles.title}>Welcome {user?.full_name || ''}</Text>
         <View style={styles.waitCard}>
           <Ionicons name={rejected ? 'close-circle-outline' : 'hourglass-outline'} size={30} color={rejected ? colors.danger : colors.amberStrong} />
-          <Text style={styles.waitTitle}>{rejected ? 'Your teacher account was not approved' : 'Your account is waiting for approval'}</Text>
+          <Text style={styles.waitTitle}>{rejected ? 'Your teacher account has been discontinued' : 'Your account is waiting for approval'}</Text>
           <Text style={styles.waitText}>
             {rejected
-              ? 'An admin looked at your account and did not approve it. Kindly contact support if you think this is a mistake.'
+              ? 'An admin reviewed your teacher account and discontinued it. Contact support if you think this is a mistake. You can still log in, but teacher tools stay locked.'
               : 'An admin needs to approve your teacher account before you can create classes. Check back soon.'}
           </Text>
         </View>

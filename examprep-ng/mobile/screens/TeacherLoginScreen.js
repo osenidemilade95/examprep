@@ -15,10 +15,12 @@ export default function TeacherLoginScreen({ navigation, route }) {
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
   const [needsVerify, setNeedsVerify] = useState(false);
+  const [accountBlocked, setAccountBlocked] = useState(false);
 
   const handleLogin = async () => {
     setNotice('');
     setNeedsVerify(false);
+    setAccountBlocked(false);
     if (!email || !password) return setNotice('Please enter your email and password.');
     setLoading(true);
     try {
@@ -26,6 +28,11 @@ export default function TeacherLoginScreen({ navigation, route }) {
       const data = res?.data?.data || {};
       await login(data.token, data.user);
     } catch (err) {
+      if (err?.response?.data?.error?.code === 'ACCOUNT_DISABLED') {
+        setNotice(err.response.data.error.message || 'This account is no longer available. Please create a new account.');
+        setAccountBlocked(true);
+        return;
+      }
       if (err?.response?.data?.error?.code === 'ACCOUNT_NOT_VERIFIED') {
         setNotice(err.response.data.error.message || 'Please verify your email first.');
         setNeedsVerify(true);
@@ -49,6 +56,11 @@ export default function TeacherLoginScreen({ navigation, route }) {
             {needsVerify ? (
               <TouchableOpacity onPress={() => navigation.navigate('VerifyEmail', { email: email.trim() })} style={{ marginTop: 10, paddingVertical: 4 }}>
                 <Text style={styles.verifyLink}>Verify your email →</Text>
+              </TouchableOpacity>
+            ) : null}
+            {accountBlocked ? (
+              <TouchableOpacity onPress={() => navigation.navigate('Register')} style={{ marginTop: 10, paddingVertical: 4 }}>
+                <Text style={styles.verifyLink}>Create a new account →</Text>
               </TouchableOpacity>
             ) : null}
           </View>

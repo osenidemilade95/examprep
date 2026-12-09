@@ -16,6 +16,7 @@ export default function LoginScreen({ navigation, route }) {
   const [slowHint, setSlowHint] = useState(false);
   const [notice, setNotice] = useState('');
   const [needsVerify, setNeedsVerify] = useState(false);
+  const [accountBlocked, setAccountBlocked] = useState(false);
 
   useEffect(() => {
     if (route.params?.notice) setNotice(route.params.notice);
@@ -30,6 +31,7 @@ export default function LoginScreen({ navigation, route }) {
   const handleLogin = async () => {
     setNotice('');
     setNeedsVerify(false);
+    setAccountBlocked(false);
     if (!email || !password) {
       setNotice('Please enter your email and password.');
       return;
@@ -40,6 +42,11 @@ export default function LoginScreen({ navigation, route }) {
       const data = res?.data?.data || {};
       await login(data.token, data.user);
     } catch (err) {
+      if (err?.response?.data?.error?.code === 'ACCOUNT_DISABLED') {
+        setNotice(err.response.data.error.message || 'This account is no longer available. Please create a new account.');
+        setAccountBlocked(true);
+        return;
+      }
       if (err?.response?.data?.error?.code === 'ACCOUNT_NOT_VERIFIED') {
         setNotice(err.response.data.error.message || 'Please verify your email first.');
         setNeedsVerify(true);
@@ -73,6 +80,11 @@ export default function LoginScreen({ navigation, route }) {
             {needsVerify ? (
               <TouchableOpacity onPress={() => navigation.navigate('VerifyEmail', { email: email.trim() })} style={{ marginTop: 10, paddingVertical: 4 }}>
                 <Text style={styles.verifyLink}>Verify your email →</Text>
+              </TouchableOpacity>
+            ) : null}
+            {accountBlocked ? (
+              <TouchableOpacity onPress={() => navigation.navigate('Register')} style={{ marginTop: 10, paddingVertical: 4 }}>
+                <Text style={styles.verifyLink}>Create a new account →</Text>
               </TouchableOpacity>
             ) : null}
           </View>

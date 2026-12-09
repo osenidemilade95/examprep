@@ -51,33 +51,43 @@ export default function AdminListScreen({ route, navigation }) {
     finally { setBusyId(null); }
   };
 
-  const confirm = (titleMsg, body, fn) => Alert.alert(titleMsg, body, [
+  const confirm = (titleMsg, body, fn, opts = {}) => Alert.alert(titleMsg, body, [
     { text: 'Cancel', style: 'cancel' },
-    { text: 'Confirm', onPress: fn },
+    { text: opts.confirmLabel || 'Confirm', style: opts.destructive ? 'destructive' : 'default', onPress: fn },
   ]);
+  const who = (u) => `${u.full_name || u.name || 'this user'}${u.email ? ` (${u.email})` : ''}`;
 
   const togglePlan = (u) => {
     const next = planOf(u) === 'pro' ? 'free' : 'pro';
-    confirm('Change plan', `Set ${u.full_name || u.name || 'this user'} to ${next.toUpperCase()}?`, () =>
-      act(u._id, () => adminAPI.updateUser(u._id, { plan_tier: next }), `Plan set to ${next}.`));
+    confirm(
+      'Change plan',
+      `Change ${who(u)} from ${planOf(u).toUpperCase()} to ${next.toUpperCase()}? ${next === 'pro' ? 'They get unlimited access straight away.' : 'They return to the free plan limits straight away.'}`,
+      () => act(u._id, () => adminAPI.updateUser(u._id, { plan_tier: next }), `Plan set to ${next}.`),
+      { confirmLabel: next === 'pro' ? 'Make Pro' : 'Make Free', destructive: next === 'free' },
+    );
   };
 
   const toggleActive = (u) => {
     const next = !isActive(u);
     confirm(next ? 'Activate account' : 'Deactivate account',
-      next ? 'This user will be able to log in again.' : 'This user will be logged out everywhere straight away.',
-      () => act(u._id, () => adminAPI.updateUser(u._id, { is_active: next }), next ? 'Account activated.' : 'Account deactivated.'));
+      next
+        ? `${who(u)} will be able to log in again.`
+        : `${who(u)} will be logged out everywhere straight away and see an "account no longer available" screen. This does not delete their data.`,
+      () => act(u._id, () => adminAPI.updateUser(u._id, { is_active: next }), next ? 'Account activated.' : 'Account deactivated.'),
+      { confirmLabel: next ? 'Activate' : 'Deactivate', destructive: !next });
   };
 
   const decideTeacher = (u, decision) => confirm(
     decision === 'approved' ? 'Approve teacher' : 'Reject teacher',
-    `${decision === 'approved' ? 'Approve' : 'Reject'} ${u.full_name || u.name || 'this teacher'}? They will be emailed.`,
-    () => act(u._id, () => adminAPI.approveTeacher(u._id, decision), `Teacher ${decision}.`));
+    `${decision === 'approved' ? 'Approve' : 'Reject'} ${who(u)}? ${decision === 'approved' ? 'Teacher tools unlock straight away.' : 'Teacher tools stay locked and their account is marked discontinued.'} They will be emailed.`,
+    () => act(u._id, () => adminAPI.approveTeacher(u._id, decision), `Teacher ${decision}.`),
+    { confirmLabel: decision === 'approved' ? 'Approve' : 'Reject', destructive: decision !== 'approved' });
 
   const closeReport = (r, action) => confirm(
     action === 'resolve' ? 'Resolve report' : 'Reject report',
-    'The resolution note is emailed to the student who reported it.',
-    () => act(r._id, () => adminAPI.resolveReport(r._id, action, resolution.trim() || 'Reviewed by an admin.'), 'Report closed.'));
+    'The resolution note is emailed to the student who reported it. Make sure the note explains the outcome clearly.',
+    () => act(r._id, () => adminAPI.resolveReport(r._id, action, resolution.trim() || 'Reviewed by an admin.'), 'Report closed.'),
+    { confirmLabel: action === 'resolve' ? 'Resolve' : 'Reject', destructive: action === 'reject' });
 
   const siblingsOf = (r) => {
     const qid = String(r.question?._id || r.question_id || '');

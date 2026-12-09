@@ -476,6 +476,26 @@ function AppShell() {
     );
   }
 
+  if (user && user.is_active === false) {
+    return (
+      <View style={styles.gate}>
+        <BrandMark width={200} height={50} style={{ marginBottom: 28 }} />
+        <Ionicons name="ban-outline" size={44} color={colors.danger} />
+        <Text style={styles.gateTitle}>This account is no longer available</Text>
+        <Text style={styles.gateText}>
+          This account was deactivated by an administrator, so it can no longer sign in. Your saved work is not deleted. You can create a new account or log in with a different one.
+        </Text>
+        <TouchableOpacity style={styles.gateRetry} onPress={logout}>
+          <Text style={styles.gateRetryText}>Create another account</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={logout} style={{ marginTop: 14, paddingVertical: 8 }}>
+          <Text style={styles.gateContinue}>Log in with a different account</Text>
+        </TouchableOpacity>
+        <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.white} />
+      </View>
+    );
+  }
+
   const authValue = {
     login,
     logout,

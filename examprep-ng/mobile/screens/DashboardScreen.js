@@ -14,7 +14,7 @@ import { computeStreak, sessionDateOf, daysUntil } from '../services/streaks';
 
 export default function DashboardScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
-  const { user, confirmLogout } = useContext(AuthContext);
+  const { user, confirmLogout, refreshUser } = useContext(AuthContext);
   const [stats, setStats] = useState({ sessions: null, strong: null, weak: null });
   const [running, setRunning] = useState(null);
   const [runningPractice, setRunningPractice] = useState(null);
@@ -31,6 +31,7 @@ export default function DashboardScreen({ navigation }) {
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      refreshUser?.().catch(() => {});
       (async () => {
         const [history, mastery, today] = await Promise.all([
           fetchHistory().catch(() => null),
