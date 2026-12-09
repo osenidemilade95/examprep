@@ -34,6 +34,7 @@ export default function AdminQuestionScreen({ route, navigation }) {
   const [explanation, setExplanation] = useState(question?.explanation_text || '');
   const [reason, setReason] = useState('');
   const [csv, setCsv] = useState('');
+  const [versions, setVersions] = useState([]);
   const [busy, setBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
 
@@ -58,6 +59,16 @@ export default function AdminQuestionScreen({ route, navigation }) {
       .then((res) => setTopics(unwrapList(res, 'topics')))
       .catch(() => setTopics([]));
   }, [subjectId]);
+
+  useEffect(() => {
+    if (!editing) return;
+    adminAPI.question(question._id)
+      .then((res) => {
+        const d = unwrap(res);
+        setVersions(d.versions || d.question?.versions || d.history || []);
+      })
+      .catch(() => setVersions([]));
+  }, [editing]);
 
   const Chip = ({ active, label, onPress }) => (
     <TouchableOpacity style={[styles.chip, active && styles.chipActive]} onPress={onPress}>
@@ -176,6 +187,22 @@ export default function AdminQuestionScreen({ route, navigation }) {
 
       <FigmaButton title={editing ? 'Save changes' : 'Save as draft'} onPress={submit} loading={busy} style={{ marginTop: 8 }} />
 
+      {editing ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Version history</Text>
+          {versions.length === 0 ? (
+            <Text style={styles.cardMeta}>No previous versions recorded.</Text>
+          ) : versions.map((v, i) => (
+            <View key={v._id || i} style={styles.versionRow}>
+              <Text style={styles.versionTitle}>{v.status || 'Saved'} · {v.created_at || v.updated_at ? new Date(v.created_at || v.updated_at).toLocaleString('en-GB') : '—'}</Text>
+              <Text style={styles.cardMeta}>
+                {[v.editor?.full_name || v.editor?.email || v.updated_by_name, Array.isArray(v.changed_fields) ? v.changed_fields.join(', ') : v.summary].filter(Boolean).join(' · ') || 'No details recorded.'}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
       {!editing ? (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Bulk import (CSV)</Text>
@@ -203,4 +230,6 @@ const makeStyles = (colors) => StyleSheet.create({
   card: { backgroundColor: colors.surfaceAlt, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.line, marginTop: 24 },
   cardTitle: { color: colors.primaryDark, fontSize: 16, fontWeight: '700', marginBottom: 4 },
   cardMeta: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+  versionRow: { paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.line },
+  versionTitle: { color: colors.primaryDark, fontSize: 13, fontWeight: '700' },
 });

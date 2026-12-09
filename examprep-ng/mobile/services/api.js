@@ -77,6 +77,8 @@ export const authAPI = {
   resetPassword: (email, code, new_password) =>
     api.post('/auth/reset-password', { email, code, new_password }),
   getMe: () => api.get('/users/me'),
+  acceptAdminInvite: (token, full_name, password) =>
+    api.post('/auth/accept-admin-invite', { token, full_name, password }),
   completeOnboarding: (exam_id, subject_ids) =>
     api.patch('/users/me/onboarding', { exam_id, subject_ids }),
   updateSettings: (settings) => api.patch('/users/me/settings', settings),
@@ -180,6 +182,7 @@ export const adminAPI = {
   reports: (params = {}) => api.get('/admin/reports', { params }),
   resolveReport: (id, action, resolution) => api.patch(`/admin/reports/${id}`, { action, resolution }),
   createQuestion: (data) => api.post('/admin/questions', data),
+  question: (id) => api.get(`/admin/questions/${id}`),
   updateQuestion: (id, data) => api.patch(`/admin/questions/${id}`, data),
   draftExplanation: (id) => api.post(`/admin/questions/${id}/draft-explanation`),
   bulkQuestions: (csvText) => {

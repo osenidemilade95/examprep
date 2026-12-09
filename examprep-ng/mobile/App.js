@@ -49,6 +49,8 @@ import AdminAnalyticsScreen from './screens/AdminAnalyticsScreen';
 import AdminProfileScreen from './screens/AdminProfileScreen';
 import AdminQuestionScreen from './screens/AdminQuestionScreen';
 import AdminSettingsScreen from './screens/AdminSettingsScreen';
+import PrivacyPolicyScreen from './screens/PrivacyPolicyScreen';
+import AcceptInviteScreen from './screens/AcceptInviteScreen';
 import SimpleInfoScreen from './screens/SimpleInfoScreen';
 import CreateClassScreen from './screens/CreateClassScreen';
 import TeacherLoginScreen from './screens/TeacherLoginScreen';
@@ -490,7 +492,7 @@ function AppShell() {
   if (!user) {
     return (
       <AuthContext.Provider value={authValue}>
-        <NavigationContainer theme={navTheme}>
+        <NavigationContainer theme={navTheme} linking={{ prefixes: ['examprepng://'], config: { screens: { AcceptInvite: 'accept-invite' } } }}>
           {isOffline ? (
             <NoInternetScreen onRetry={checkNetwork} />
           ) : (
@@ -501,6 +503,7 @@ function AppShell() {
               <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
               <Stack.Screen name="Verified" component={VerifiedScreen} />
               <Stack.Screen name="TeacherLogin" component={TeacherLoginScreen} />
+              <Stack.Screen name="AcceptInvite" component={AcceptInviteScreen} />
             </Stack.Navigator>
           )}
         </NavigationContainer>
@@ -584,6 +587,7 @@ function AppShell() {
                 <Stack.Screen name="Progress" component={ProgressScreen} />
                 <Stack.Screen name="Analytics" component={AnalyticsScreen} />
                 <Stack.Screen name="Premium" component={PremiumScreen} />
+                <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
                 <Stack.Screen name="Syllabus" component={SyllabusScreen} />
                 <Stack.Screen name="ErrorReport" component={ErrorReportingScreen} />
                 <Stack.Screen name="TeacherHome" component={TeacherDashboardScreen} />

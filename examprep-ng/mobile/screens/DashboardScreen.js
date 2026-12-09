@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { AuthContext } from '../App';
 import { useFocusEffect } from '@react-navigation/native';
 import { analyticsAPI, unwrap } from '../services/api';
-import { fetchHistory, findRunningMock, resumeSession, averageScore } from '../services/history';
+import { fetchHistory, findRunningMock, resumeSession, averageScore, finishedSessions } from '../services/history';
 import { fetchUsage, isProUser } from '../services/usageLimits';
 import { examNameOf, nameOf } from '../services/ui';
 import { radius, spacing, type, useScreenTheme } from '../theme';
@@ -20,6 +20,9 @@ export default function DashboardScreen({ navigation }) {
   const [usage, setUsage] = useState(null);
   const [streak, setStreak] = useState(null);
   const [avgScore, setAvgScore] = useState(null);
+  const [overall, setOverall] = useState(null);
+  const [trend, setTrend] = useState(null);
+  const [nextStep, setNextStep] = useState(null);
   const [examDate, setExamDate] = useState(null);
   const isPro = isProUser(user);
 
@@ -44,6 +47,39 @@ export default function DashboardScreen({ navigation }) {
         setUsage(today);
         setStreak(computeStreak((history?.sessions || []).map(sessionDateOf)));
         setAvgScore(averageScore(history?.sessions || []));
+        {
+          const groups = masteryData?.subjects || [];
+          const allTopics = groups.flatMap((g) => g.topics || []);
+          const sN = allTopics.filter((x) => x.status === 'strong').length;
+          const dN = allTopics.filter((x) => x.status === 'developing').length;
+          const wN = allTopics.filter((x) => x.status === 'weak').length;
+          const rated = sN + dN + wN;
+          setOverall(rated ? Math.round(((sN + dN * 0.5) / rated) * 100) : null);
+          let step = null;
+          for (const g of groups) {
+            const wt = (g.topics || []).find((x) => x.status === 'weak');
+            if (wt) {
+              step = {
+                subjectId: g.subject?._id || g.subject_id || null,
+                topicId: wt._id || wt.id || null,
+                subjectName: nameOf(g.subject),
+                topicName: nameOf(wt),
+              };
+              break;
+            }
+          }
+          setNextStep(step);
+          const done = finishedSessions(history?.sessions || []);
+          const bars = [];
+          for (let i = 6; i >= 0; i -= 1) {
+            const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0); dayStart.setDate(dayStart.getDate() - i);
+            const dayEnd = dayStart.getTime() + 86400000;
+            const vals = done.filter((s) => { const ts = new Date(sessionDateOf(s)).getTime(); return ts >= dayStart.getTime() && ts < dayEnd; }).map((s) => Number(s.percentage));
+            bars.push(vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null);
+          }
+          const scored = bars.filter((v) => v != null);
+          setTrend({ bars, avg: scored.length ? Math.round(scored.reduce((a, b) => a + b, 0) / scored.length) : null });
+        }
         AsyncStorage.getItem('exam_date_v1').then((v) => { if (active) setExamDate(v || null); }).catch(() => {});
       })();
       return () => {
@@ -140,6 +176,41 @@ export default function DashboardScreen({ navigation }) {
         </View>
       ) : null}
 
+      {(overall != null || trend?.avg != null) ? (
+        <View style={styles.streakCard}>
+          <Text style={styles.streakLabel}>Overall progress</Text>
+          <Text style={styles.streakValue}>{overall != null ? `${overall}%` : '—'}</Text>
+          <View style={styles.track}><View style={[styles.fill, { width: `${overall || 0}%` }]} /></View>
+          {trend ? (
+            <>
+              <View style={styles.barsRow}>
+                {trend.bars.map((v, i) => (
+                  <View key={i} style={styles.barWrap}>
+                    <View style={[styles.bar, { height: v == null ? 6 : Math.max(8, Math.round((v / 100) * 44)) }]} />
+                  </View>
+                ))}
+              </View>
+              <Text style={styles.streakMeta}>Average score, last 7 days: {trend.avg != null ? `${trend.avg}%` : '—'}</Text>
+            </>
+          ) : null}
+        </View>
+      ) : null}
+
+      {nextStep ? (
+        <View style={styles.nextCard}>
+          <Text style={styles.streakLabel}>Your next step</Text>
+          <Text style={styles.nextTitle}>Give {nextStep.subjectName || 'this subject'} a boost</Text>
+          <Text style={styles.streakMeta}>Weakest topic: {nextStep.topicName || '—'}</Text>
+          <TouchableOpacity
+            style={styles.nextBtn}
+            activeOpacity={0.85}
+            onPress={() => navigation.navigate('Practice', { subjectId: nextStep.subjectId || undefined, topicId: nextStep.topicId || undefined })}
+          >
+            <Text style={styles.nextBtnText}>Practice {nextStep.subjectName || ''}</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
       <View style={styles.stats}>
         <Stat label="Sessions" value={stats.sessions} icon="time-outline" color={colors.brand} bg={colors.primarySoft} />
         <Stat label="Strong" value={stats.strong} icon="checkmark-circle-outline" color={colors.successDeep} bg={colors.successSoft} />
@@ -206,7 +277,16 @@ const makeStyles = (colors) =>
     streakValue: { fontSize: 20, fontWeight: '700', color: colors.primaryDark, marginTop: 8 },
     streakLabel: { color: colors.primaryDark, fontSize: 12, fontWeight: '600', marginTop: 2 },
     streakMeta: { color: colors.muted, fontSize: 11, marginTop: 3, lineHeight: 15 },
-    heroCard: {
+    track: { height: 8, borderRadius: 999, backgroundColor: colors.line, overflow: 'hidden', marginTop: 10 },
+  fill: { height: '100%', backgroundColor: colors.brand, borderRadius: 999 },
+  barsRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginTop: 14, height: 48 },
+  barWrap: { flex: 1, justifyContent: 'flex-end', height: 48 },
+  bar: { backgroundColor: colors.primaryMid, borderRadius: 4, width: '100%' },
+  nextCard: { backgroundColor: colors.primarySoft, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.lineSoft, marginBottom: 14 },
+  nextTitle: { color: colors.primaryDark, fontSize: 17, fontWeight: '700', marginTop: 4 },
+  nextBtn: { backgroundColor: colors.brand, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, alignSelf: 'flex-start', marginTop: 12 },
+  nextBtnText: { color: colors.white, fontSize: 13, fontWeight: '700' },
+  heroCard: {
       backgroundColor: colors.primaryDark,
       borderRadius: 20,
       padding: 20,
