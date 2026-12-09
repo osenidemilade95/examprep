@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Share,
 } from 'react-native';
 import { bookmarksAPI, sessionAPI, unwrap } from '../services/api';
 import { optionRows } from '../services/ui';
@@ -187,6 +188,18 @@ export default function ResultScreen({ route, navigation }) {
         </View>
       </View>
 
+      <TouchableOpacity
+        style={styles.shareBtn}
+        activeOpacity={0.85}
+        onPress={() =>
+          Share.share({
+            message: `I scored ${correct}/${total}${percentage != null ? ` (${percentage}%)` : ''} on ExamPrep NG! ${passed ? 'Practice is paying off.' : 'Reviewing my mistakes and going again.'}`,
+          }).catch(() => {})
+        }
+      >
+        <Text style={styles.shareBtnText}>Share result</Text>
+      </TouchableOpacity>
+
       <Text style={styles.sectionTitle}>Answer Review</Text>
       {rows.length === 0 && (
         <View style={styles.emptyCard}>
@@ -268,6 +281,8 @@ const makeStyles = (colors) => StyleSheet.create({
   red: { color: colors.danger },
   grey: { color: colors.muted },
   sectionTitle: { fontSize: 20, fontWeight: '700', color: colors.primaryDark, marginBottom: 12 },
+  shareBtn: { backgroundColor: colors.brand, borderRadius: 12, paddingVertical: 13, alignItems: 'center', marginBottom: 18 },
+  shareBtnText: { color: colors.white, fontSize: 14, fontWeight: '700' },
   emptyCard: { backgroundColor: colors.surfaceAlt, borderRadius: 12, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: colors.line },
   emptyText: { color: colors.muted, textAlign: 'center' },
   reviewCard: { borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, backgroundColor: colors.white },

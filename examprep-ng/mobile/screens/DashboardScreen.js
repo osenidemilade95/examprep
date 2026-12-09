@@ -9,6 +9,8 @@ import { fetchUsage, isProUser } from '../services/usageLimits';
 import { examNameOf, nameOf } from '../services/ui';
 import { radius, spacing, type, useScreenTheme } from '../theme';
 import BrandMark from '../components/BrandMark';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { computeStreak, sessionDateOf, daysUntil } from '../services/streaks';
 
 export default function DashboardScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
@@ -16,6 +18,8 @@ export default function DashboardScreen({ navigation }) {
   const [stats, setStats] = useState({ sessions: null, strong: null, weak: null });
   const [running, setRunning] = useState(null);
   const [usage, setUsage] = useState(null);
+  const [streak, setStreak] = useState(null);
+  const [examDate, setExamDate] = useState(null);
   const isPro = isProUser(user);
 
   useFocusEffect(
@@ -37,6 +41,8 @@ export default function DashboardScreen({ navigation }) {
         });
         setRunning(history ? findRunningMock(history.sessions) || null : null);
         setUsage(today);
+        setStreak(computeStreak((history?.sessions || []).map(sessionDateOf)));
+        AsyncStorage.getItem('exam_date_v1').then((v) => { if (active) setExamDate(v || null); }).catch(() => {});
       })();
       return () => {
         active = false;
@@ -46,6 +52,7 @@ export default function DashboardScreen({ navigation }) {
 
   const firstName = (user?.full_name || user?.name || 'Student').split(' ')[0];
   const subjects = (user?.selected_subjects || []).map(nameOf).slice(0, 3).join(' · ');
+  const daysLeft = daysUntil(examDate);
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
@@ -101,6 +108,33 @@ export default function DashboardScreen({ navigation }) {
               <Text style={styles.usageHint}>Free limits reset at midnight.</Text>
             </>
           )}
+        </View>
+      ) : null}
+
+      {streak || examDate ? (
+        <View style={styles.streakRow}>
+          <TouchableOpacity style={styles.streakCard} activeOpacity={0.85} onPress={() => navigation.navigate('Progress')}>
+            <Ionicons name="flame-outline" size={20} color={colors.amberStrong} />
+            <Text style={styles.streakValue}>{streak?.current ?? 0} day{(streak?.current ?? 0) === 1 ? '' : 's'}</Text>
+            <Text style={styles.streakLabel}>Study streak</Text>
+            <Text style={styles.streakMeta}>Best {streak?.longest ?? 0} · {streak?.thisWeek ?? 0} active in last 7 days</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.streakCard} activeOpacity={0.85} onPress={() => navigation.navigate('Settings')}>
+            <Ionicons name="calendar-outline" size={20} color={colors.brand} />
+            {daysLeft == null ? (<>
+              <Text style={styles.streakValue}>Set date</Text>
+              <Text style={styles.streakLabel}>Exam countdown</Text>
+              <Text style={styles.streakMeta}>Tap to add your exam date</Text>
+            </>) : daysLeft < 0 ? (<>
+              <Text style={styles.streakValue}>Done</Text>
+              <Text style={styles.streakLabel}>Exam date passed</Text>
+              <Text style={styles.streakMeta}>{examDate}</Text>
+            </>) : (<>
+              <Text style={styles.streakValue}>{daysLeft} day{daysLeft === 1 ? '' : 's'}</Text>
+              <Text style={styles.streakLabel}>to your exam</Text>
+              <Text style={styles.streakMeta}>{daysLeft === 0 ? 'Exam day is today!' : examDate}</Text>
+            </>)}
+          </TouchableOpacity>
         </View>
       ) : null}
 
@@ -165,6 +199,11 @@ const makeStyles = (colors) =>
     hello: { fontSize: 28, fontWeight: '700', color: colors.primaryDark },
     meta: { color: colors.muted, fontSize: 13, marginTop: 4 },
     avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+    streakRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+    streakCard: { flex: 1, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14 },
+    streakValue: { fontSize: 20, fontWeight: '700', color: colors.primaryDark, marginTop: 8 },
+    streakLabel: { color: colors.primaryDark, fontSize: 12, fontWeight: '600', marginTop: 2 },
+    streakMeta: { color: colors.muted, fontSize: 11, marginTop: 3, lineHeight: 15 },
     heroCard: {
       backgroundColor: colors.primaryDark,
       borderRadius: 20,

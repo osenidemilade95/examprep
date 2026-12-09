@@ -19,6 +19,7 @@ import {
   registerForPushNotifications,
 } from '../services/notifications';
 import { useScreenTheme, useTheme } from '../theme';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function SettingsScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
@@ -27,6 +28,25 @@ export default function SettingsScreen({ navigation }) {
   const isStudent = user?.role === 'student';
   const isPro = user?.plan_tier === 'pro';
   const [reminder, setReminder] = useState({ enabled: false, hour: 18, minute: 0 });
+    const [examDateInput, setExamDateInput] = useState('');
+  const [studyPrefs, setStudyPrefs] = useState(null);
+
+    useEffect(() => {
+      let active = true;
+      AsyncStorage.getItem('exam_date_v1').then((v) => { if (active && v) setExamDateInput(v); }).catch(() => {});
+      AsyncStorage.getItem('study_prefs_v1').then((v) => { if (active && v) { try { setStudyPrefs(JSON.parse(v)); } catch (_) {} } }).catch(() => {});
+      return () => { active = false; };
+    }, []);
+
+    const saveExamDate = async () => {
+      const value = examDateInput.trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(new Date(`${value}T00:00:00`).getTime())) {
+        Alert.alert('Exam date', 'Enter the date as YYYY-MM-DD, e.g. 2027-04-18.');
+        return;
+      }
+      await AsyncStorage.setItem('exam_date_v1', value).catch(() => {});
+      Alert.alert('Exam date saved', `Countdown set for ${value}.`);
+    };
 
   useEffect(() => {
     let active = true;
@@ -80,6 +100,8 @@ export default function SettingsScreen({ navigation }) {
           <>
             <Text style={styles.rowSub}>{examNameOf(user)} · {isPro ? 'Pro plan' : 'Free plan'}</Text>
             <Text style={styles.rowSub}>Subjects: {(user?.selected_subjects || []).map(nameOf).join(', ') || 'not set up yet'}</Text>
+        {studyPrefs?.goal ? <Text style={styles.rowSub}>Goal: {studyPrefs.goal}</Text> : null}
+        {studyPrefs?.studyTime ? <Text style={styles.rowSub}>Study time: {studyPrefs.studyTime}</Text> : null}
           </>
         ) : (
           <Text style={styles.rowSub}>{user?.role === 'admin' ? 'Admin' : 'Teacher'} account</Text>
@@ -121,6 +143,15 @@ export default function SettingsScreen({ navigation }) {
       ) : null}
 
       <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Exam date</Text>
+          <Text style={styles.rowSub}>Used for the countdown on your home screen.</Text>
+          <View style={styles.timeRow}>
+            <TextInput style={[styles.timeInput, { flex: 1 }]} value={examDateInput} onChangeText={setExamDateInput} placeholder="YYYY-MM-DD" placeholderTextColor={colors.muted} autoCapitalize="none" />
+            <TouchableOpacity style={styles.examDateBtn} onPress={saveExamDate}><Text style={styles.examDateBtnText}>Save</Text></TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={styles.card}>
         <Text style={styles.sectionTitle}>Daily reminder</Text>
         <View style={styles.switchRow}>
           <View style={{ flex: 1 }}>
@@ -178,6 +209,8 @@ const makeStyles = (colors) => StyleSheet.create({
   lengthTextSelected: { color: colors.brand },
   focusHint: { color: colors.muted, fontSize: 11, marginTop: 10 },
   timeInput: { backgroundColor: colors.surfaceAlt, color: colors.primaryDark, borderRadius: 8, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 10, paddingVertical: 8, width: 52, textAlign: 'center', fontWeight: '700' },
+  examDateBtn: { backgroundColor: colors.brand, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  examDateBtnText: { color: colors.white, fontSize: 13, fontWeight: '700' },
   colon: { color: colors.primaryDark, fontWeight: 'bold' },
   logout: { backgroundColor: colors.white, borderRadius: 12, padding: 14, alignItems: 'center', marginTop: 8, borderWidth: 1, borderColor: '#F2CACA' },
   logoutText: { color: colors.danger, fontWeight: '700', fontSize: 16 },
