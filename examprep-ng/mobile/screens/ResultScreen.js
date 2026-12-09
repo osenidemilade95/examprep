@@ -83,6 +83,7 @@ export default function ResultScreen({ route, navigation }) {
   const [questions, setQuestions] = useState(reviewQuestions || passedResult?.items || []);
   const [loading, setLoading] = useState(Boolean(sessionId) || (Array.isArray(sessionIds) && sessionIds.length > 0));
   const [bookmarked, setBookmarked] = useState({});
+  const [filter, setFilter] = useState('all');
 
   useEffect(() => {
     bookmarksAPI
@@ -166,6 +167,7 @@ export default function ResultScreen({ route, navigation }) {
     isCorrect: q.is_correct ?? q.isCorrect ?? false,
     explanation: q.explanation_text || q.explanation || '',
     topic: q.topic?.name || '',
+    flagged: Boolean(q.is_flagged_for_review ?? q.isFlagged),
   }));
 
   return (
@@ -201,12 +203,33 @@ export default function ResultScreen({ route, navigation }) {
       </TouchableOpacity>
 
       <Text style={styles.sectionTitle}>Answer Review</Text>
+      <View style={styles.filterRow}>
+        {[
+          { key: 'all', label: `All (${rows.length})` },
+          { key: 'correct', label: `Correct (${rows.filter((r) => r.isCorrect).length})` },
+          { key: 'wrong', label: `Wrong (${rows.filter((r) => !r.isCorrect).length})` },
+          { key: 'flagged', label: `Flagged (${rows.filter((r) => r.flagged).length})` },
+        ].map((f) => (
+          <TouchableOpacity
+            key={f.key}
+            style={[styles.filterChip, filter === f.key && styles.filterChipActive]}
+            onPress={() => setFilter(f.key)}
+          >
+            <Text style={[styles.filterChipText, filter === f.key && styles.filterChipTextActive]}>{f.label}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {filter !== 'all' && rows.length > 0 && rows.filter((row) => filter === 'correct' ? row.isCorrect : filter === 'wrong' ? !row.isCorrect : row.flagged).length === 0 ? (
+        <Text style={styles.emptyFilter}>No {filter} answers in this session.</Text>
+      ) : null}
       {rows.length === 0 && (
         <View style={styles.emptyCard}>
           <Text style={styles.emptyText}>No answer details available for this session.</Text>
         </View>
       )}
-      {rows.map((row) => (
+      {rows
+        .filter((row) => filter === 'all' || (filter === 'correct' && row.isCorrect) || (filter === 'wrong' && !row.isCorrect) || (filter === 'flagged' && row.flagged))
+        .map((row) => (
         <View
           key={row.id}
           style={[styles.reviewCard, row.isCorrect ? styles.correctCard : styles.wrongCard]}
@@ -231,6 +254,7 @@ export default function ResultScreen({ route, navigation }) {
           <Text style={styles.answerLine}>
             Yours: {row.selected || 'Skipped'} · Correct: {row.correct || '—'}{' '}
             {row.isCorrect ? '✅' : '❌'}
+            {row.flagged ? '  🚩 Flagged' : ''}
           </Text>
           <Text style={styles.explanation}>
             {row.explanation || 'Explanation not available for this question'}
@@ -281,6 +305,12 @@ const makeStyles = (colors) => StyleSheet.create({
   red: { color: colors.danger },
   grey: { color: colors.muted },
   sectionTitle: { fontSize: 20, fontWeight: '700', color: colors.primaryDark, marginBottom: 12 },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
+  filterChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  filterChipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
+  filterChipText: { color: colors.textBody, fontSize: 12, fontWeight: '600' },
+  filterChipTextActive: { color: colors.primaryDark, fontWeight: '700' },
+  emptyFilter: { color: colors.muted, fontSize: 13, marginBottom: 12 },
   shareBtn: { backgroundColor: colors.brand, borderRadius: 12, paddingVertical: 13, alignItems: 'center', marginBottom: 18 },
   shareBtnText: { color: colors.white, fontSize: 14, fontWeight: '700' },
   emptyCard: { backgroundColor: colors.surfaceAlt, borderRadius: 12, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: colors.line },
