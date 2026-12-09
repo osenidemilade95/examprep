@@ -61,6 +61,10 @@ export const authAPI = {
   completeOnboarding: (exam_id, subject_ids) =>
     api.patch('/users/me/onboarding', { exam_id, subject_ids }),
   updateSettings: (settings) => api.patch('/users/me/settings', settings),
+  // token passed in, it is already removed from SecureStore
+  logout: (token) =>
+    api.post('/auth/logout', null, { headers: { Authorization: `Bearer ${token}` }, timeout: 10000 }),
+  usage: (examId) => api.get('/users/me/usage', { params: examId ? { exam_id: examId } : {} }),
 };
 
 const isMissingRoute = (err) => err?.response?.status === 404;

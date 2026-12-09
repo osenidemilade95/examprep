@@ -3,9 +3,10 @@ import React, {
   useEffect,
   useCallback,
   useContext,
+  useRef,
   createContext,
 } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform, AppState } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Platform, AppState, Modal } from 'react-native';
 import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -52,10 +53,14 @@ import TeacherLoginScreen from './screens/TeacherLoginScreen';
 
 import { authAPI, API_URL } from './services/api';
 import { needsStudentOnboarding } from './services/authGate';
+import { confirmAction } from './services/ui';
 
 export const AuthContext = createContext();
 
 const Stack = createStackNavigator();
+
+const IDLE_LIMIT_MS = 15 * 60 * 1000;
+const IDLE_COUNTDOWN_MS = 60 * 1000;
 const Tab = createBottomTabNavigator();
 
 const TABS = [
@@ -103,12 +108,10 @@ function MainTabs() {
   const tabs = role === 'admin' ? [
     { name: 'AdminHome', label: 'Home', component: AdminDashboardScreen, icon: 'grid-outline', iconActive: 'grid' },
     { name: 'Analytics', label: 'Analytics', component: AdminAnalyticsScreen, icon: 'stats-chart-outline', iconActive: 'stats-chart' },
-    { name: 'Review', label: 'Review', component: ReviewScreen, icon: 'clipboard-outline', iconActive: 'clipboard' },
     { name: 'Settings', label: 'Settings', component: SettingsScreen, icon: 'settings-outline', iconActive: 'settings' },
   ] : role === 'teacher' ? [
+    // session endpoints are student only
     { name: 'TeacherHome', label: 'Home', component: TeacherDashboardScreen, icon: 'school-outline', iconActive: 'school' },
-    { name: 'Practice', label: 'Practice', component: PracticeScreen, icon: 'bulb-outline', iconActive: 'bulb' },
-    { name: 'Review', label: 'Review', component: ReviewScreen, icon: 'clipboard-outline', iconActive: 'clipboard' },
     { name: 'Settings', label: 'Settings', component: SettingsScreen, icon: 'settings-outline', iconActive: 'settings' },
   ] : TABS;
   return (
@@ -246,30 +249,48 @@ function AppShell() {
   const [loading, setLoading] = useState(true);
   const [isOffline, setIsOffline] = useState(false);
   const [flash, setFlash] = useState('');
-  const lastActivityRef = React.useRef(Date.now());
-  const INACTIVITY_MS = 15 * 60 * 1000;
+  // Like the web: warn after 15 idle minutes, log out 1 minute later
+  const lastActivityRef = useRef(Date.now());
+  const idleOpenRef = useRef(false);
+  const [idleSecondsLeft, setIdleSecondsLeft] = useState(null);
 
   const markActivity = useCallback(() => {
+    // once the box is open, only its buttons count
+    if (idleOpenRef.current) return;
     lastActivityRef.current = Date.now();
   }, []);
+
+  const closeIdleBox = useCallback(() => {
+    idleOpenRef.current = false;
+    setIdleSecondsLeft(null);
+  }, []);
+
+  const stayLoggedIn = useCallback(() => {
+    closeIdleBox();
+    lastActivityRef.current = Date.now();
+  }, [closeIdleBox]);
 
   const logoutRef = useRef(() => {});
   useEffect(() => { logoutRef.current = logout; });
   useEffect(() => {
     if (!token) return undefined;
-    const doLogout = () => logoutRef.current();
+    lastActivityRef.current = Date.now();
     const check = () => {
-      if (Date.now() - lastActivityRef.current >= INACTIVITY_MS) doLogout();
-    };
-    const interval = setInterval(check, 30000);
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        if (Date.now() - lastActivityRef.current >= INACTIVITY_MS) doLogout();
-        else markActivity();
+      const idleFor = Date.now() - lastActivityRef.current;
+      if (idleFor >= IDLE_LIMIT_MS + IDLE_COUNTDOWN_MS) {
+        logoutRef.current();
+      } else if (idleFor >= IDLE_LIMIT_MS) {
+        idleOpenRef.current = true;
+        setIdleSecondsLeft(Math.ceil((IDLE_LIMIT_MS + IDLE_COUNTDOWN_MS - idleFor) / 1000));
       }
+    };
+    const interval = setInterval(check, 1000);
+    // timers pause in the background, so check as soon as the app is back
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') check();
     });
     return () => { clearInterval(interval); sub?.remove?.(); };
-  }, [token, markActivity]);
+  }, [token]);
 
   // Navigation chrome follows the same palette as the screens.
   const baseTheme = isDark ? DarkTheme : DefaultTheme;
@@ -353,11 +374,24 @@ function AppShell() {
   };
 
   const logout = async () => {
+    const savedToken = await SecureStore.getItemAsync('token');
     await SecureStore.deleteItemAsync('token');
     setToken(null);
     setUser(null);
     setFlash('');
+    closeIdleBox();
+    // revoke it on the server too, without waiting
+    if (savedToken) authAPI.logout(savedToken).catch(() => {});
   };
+
+  const confirmLogout = () =>
+    confirmAction({
+      title: 'Log out?',
+      message: 'You will need to log in again to continue studying.',
+      confirmText: 'Log out',
+      destructive: true,
+      onConfirm: logout,
+    });
 
   const refreshUser = async () => {
     try {
@@ -384,6 +418,7 @@ function AppShell() {
   const authValue = {
     login,
     logout,
+    confirmLogout,
     token,
     user,
     setUser,
@@ -418,10 +453,33 @@ function AppShell() {
   // form lands back on that form instead of an empty dashboard.
   const needsOnboarding = needsStudentOnboarding(user);
 
+  // only the two buttons close it, not the back button
+  const idleBox = (
+    <Modal visible={idleSecondsLeft !== null} transparent animationType="fade" onRequestClose={() => {}}>
+      <View style={styles.idleBackdrop}>
+        <View style={styles.idleBox} accessibilityRole="alert">
+          <Text style={styles.idleTitle}>Are you still there?</Text>
+          <Text style={styles.idleText}>You have been inactive for 15 minutes. For your security you will be logged out in</Text>
+          <Text style={styles.idleCount} testID="idle-count">{idleSecondsLeft}</Text>
+          <Text style={styles.idleText}>seconds</Text>
+          <View style={styles.idleActions}>
+            <TouchableOpacity style={styles.idleLogout} onPress={logout} testID="idle-logout">
+              <Text style={styles.idleLogoutText}>Log out now</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.idleStay} onPress={stayLoggedIn} testID="idle-stay">
+              <Text style={styles.idleStayText}>I'm still here</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+
   if (isOffline) {
     return (
       <AuthContext.Provider value={authValue}>
-        <View style={styles.root}>
+        <View style={styles.root} onTouchStart={markActivity}>
+          {idleBox}
           <NavigationContainer theme={navTheme}>
             <OfflineShell onRetry={checkNetwork} />
           </NavigationContainer>
@@ -487,6 +545,7 @@ function AppShell() {
             </NavigationContainer>
           </View>
           <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.ink} />
+          {idleBox}
       </View>
     </AuthContext.Provider>
   );
@@ -549,6 +608,16 @@ const makeStyles = (colors) => StyleSheet.create({
     marginTop: 24,
   },
   retryText: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+  idleBackdrop: { flex: 1, backgroundColor: 'rgba(3, 21, 75, 0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  idleBox: { width: '100%', maxWidth: 360, backgroundColor: colors.white, borderRadius: 20, padding: 24, alignItems: 'center' },
+  idleTitle: { color: colors.primaryDark, fontSize: 20, fontWeight: '800', marginBottom: 8 },
+  idleText: { color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  idleCount: { color: colors.brand, fontSize: 44, fontWeight: '800', marginVertical: 6 },
+  idleActions: { flexDirection: 'row', gap: 10, marginTop: 20, alignSelf: 'stretch' },
+  idleLogout: { flex: 1, borderRadius: 12, borderWidth: 1, borderColor: colors.line, paddingVertical: 12, alignItems: 'center' },
+  idleLogoutText: { color: colors.textBody, fontSize: 14, fontWeight: '700' },
+  idleStay: { flex: 1, borderRadius: 12, backgroundColor: colors.brand, paddingVertical: 12, alignItems: 'center' },
+  idleStayText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
 });
 
 export default function App() {
