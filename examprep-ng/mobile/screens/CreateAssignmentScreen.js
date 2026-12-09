@@ -119,6 +119,22 @@ export default function CreateAssignmentScreen({ route, navigation }) {
         {['practice', 'cbt'].map((m) => <Chip key={m} active={mode === m} label={m === 'cbt' ? 'CBT mock' : 'Practice'} onPress={() => setMode(m)} />)}
       </View>
 
+      {mode === 'cbt' ? (
+        <Text style={styles.hint}>
+          {(() => {
+            const exam = exams.find((e) => String(idOf(e)) === String(examId));
+            const total = Number(exam?.cbt_question_count || 0);
+            const mins = Number(exam?.cbt_duration_minutes || 0);
+            const n = Number(questionCount) || 0;
+            if (exam && total > 0 && mins > 0 && n > 0) {
+              return `Timed at exam pace: about ${Math.max(1, Math.round((n / total) * mins))} minutes for ${n} questions.`;
+            }
+            return 'Timed at the exam pace for this paper.';
+          })()}
+        </Text>
+      ) : (
+        <Text style={styles.hint}>Practice assignments are untimed, with instant feedback.</Text>
+      )}
       <FigmaInput label="Question count" value={questionCount} onChangeText={(v) => setQuestionCount(v.replace(/[^\d]/g, ''))} placeholder="10" keyboardType="number-pad" />
       <FigmaInput label="Deadline (YYYY-MM-DD)" value={deadline} onChangeText={setDeadline} placeholder="2026-12-31" />
       <Text style={styles.hint}>Students get the same set of questions, and an email about the assignment.</Text>
