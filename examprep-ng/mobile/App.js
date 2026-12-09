@@ -432,7 +432,9 @@ function AppShell() {
       const fresh = res?.data?.data?.user;
       if (fresh) setUser(fresh);
       return fresh;
-    } catch (_) {
+    } catch (err) {
+      // Expired/revoked token: end the dead session instead of stranding the user.
+      if (err?.response?.status === 401) await logout();
       return null;
     }
   };

@@ -192,6 +192,11 @@ export const adminAPI = {
     form.append('file', new Blob([csvText], { type: 'text/csv' }), 'questions.csv');
     return api.post('/admin/questions/bulk-csv', form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
   },
+  bulkQuestionsFile: (asset) => {
+    const form = new FormData();
+    form.append('file', { uri: asset.uri, name: asset.name || 'questions.csv', type: asset.mimeType || 'text/csv' });
+    return api.post('/admin/questions/bulk-csv', form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
+  },
 };
 
 export default api;

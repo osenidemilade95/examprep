@@ -129,7 +129,7 @@ export default function StudentPerformanceScreen({ route }) {
                 <View style={styles.summaryItem}><Text style={styles.summaryValue}>{a.completed_count}/{a.student_count}</Text><Text style={styles.muted}>Completed</Text></View>
                 <View style={styles.summaryItem}><Text style={styles.summaryValue}>{a.average_percentage == null ? '-' : `${Math.round(a.average_percentage)}%`}</Text><Text style={styles.muted}>Average</Text></View>
               </View>
-              {a.students.length === 0 ? <Text style={styles.muted}>No students were in the class before the deadline.</Text> : a.students.map((s) => {
+              {!(a.students || []).length ? <Text style={styles.muted}>No students were in the class before the deadline.</Text> : (a.students || []).map((s) => {
                 const status = STATUS[s.status] || STATUS.not_started;
                 const done = s.status === 'completed';
                 return (

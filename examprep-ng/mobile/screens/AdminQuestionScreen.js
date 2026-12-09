@@ -35,6 +35,7 @@ export default function AdminQuestionScreen({ route, navigation }) {
   const [explanation, setExplanation] = useState(question?.explanation_text || '');
   const [reason, setReason] = useState('');
   const [csv, setCsv] = useState('');
+  const [pickedFile, setPickedFile] = useState(null);
   const [versions, setVersions] = useState([]);
   const [busy, setBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
@@ -152,16 +153,17 @@ export default function AdminQuestionScreen({ route, navigation }) {
       const result = await DocumentPicker.getDocumentAsync({ type: 'text/csv', copyToCacheDirectory: true });
       if (result.canceled || !result.assets?.length) return;
       const asset = result.assets[0];
-      let text = '';
       if (Platform.OS === 'web') {
-        text = await (await fetch(asset.uri)).text();
+        const text = await (await fetch(asset.uri)).text();
+        if (text) {
+          setCsv(text);
+          setPickedFile(null);
+          Alert.alert('CSV loaded', `${asset.name || 'File'} loaded. Tap Import CSV to upload.`);
+        }
       } else {
-        const FS = await import('expo-file-system/legacy').catch(() => import('expo-file-system'));
-        text = await FS.readAsStringAsync(asset.uri);
-      }
-      if (text) {
-        setCsv(text);
-        Alert.alert('CSV loaded', `${asset.name || 'File'} loaded. Tap Import CSV to upload.`);
+        setPickedFile(asset);
+        setCsv('');
+        Alert.alert('CSV selected', `${asset.name || 'File'} selected. Tap Import CSV to upload.`);
       }
     } catch (_) {
       Alert.alert('Could not read file', 'Use Paste CSV below instead.');
@@ -186,10 +188,10 @@ export default function AdminQuestionScreen({ route, navigation }) {
   };
 
   const uploadCsv = async () => {
-    if (!csv.trim()) return Alert.alert('CSV required', 'Paste CSV rows first (with the header row).');
+    if (!pickedFile && !csv.trim()) return Alert.alert('CSV required', 'Pick a CSV file or paste CSV rows first (with the header row).');
     setBusy(true);
     try {
-      const res = await adminAPI.bulkQuestions(csv);
+      const res = pickedFile ? await adminAPI.bulkQuestionsFile(pickedFile) : await adminAPI.bulkQuestions(csv);
       const data = unwrap(res);
       const errs = Array.isArray(data?.errors) ? data.errors.length : 0;
       Alert.alert('Import finished', `${res?.data?.message || 'Done.'}${errs ? ` (${errs} row problem${errs === 1 ? '' : 's'} listed by the server after saving good rows.)` : ''}`, [{ text: 'OK', onPress: () => navigation.goBack() }]);
