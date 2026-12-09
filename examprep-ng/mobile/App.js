@@ -591,7 +591,7 @@ function AppShell() {
             </View>
           ) : null}
           <View style={styles.navigatorHost}>
-            <NavigationContainer theme={navTheme}>
+            <NavigationContainer theme={navTheme} linking={{ prefixes: ['examprepng://'], config: { screens: { AcceptInvite: 'accept-invite', VerifyEmail: 'verify-email' } } }}>
               <Stack.Navigator
                 initialRouteName={needsOnboarding ? 'Onboarding' : 'Main'}
                 screenOptions={{ headerShown: false }}
@@ -612,6 +612,8 @@ function AppShell() {
                 <Stack.Screen name="Analytics" component={AnalyticsScreen} />
                 <Stack.Screen name="Premium" component={PremiumScreen} />
                 <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
+                <Stack.Screen name="AcceptInvite" component={AcceptInviteScreen} />
+                <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
                 <Stack.Screen name="Syllabus" component={SyllabusScreen} />
                 <Stack.Screen name="ErrorReport" component={ErrorReportingScreen} />
                 <Stack.Screen name="TeacherHome" component={TeacherDashboardScreen} />

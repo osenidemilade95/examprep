@@ -27,8 +27,7 @@
       },
       "package": "com.examprep.ng",
       "permissions": [
-        "android.permission.READ_CONTACTS",
-        "android.permission.WRITE_CONTACTS"
+        "android.permission.READ_CONTACTS"
       ]
     },
     "plugins": [
