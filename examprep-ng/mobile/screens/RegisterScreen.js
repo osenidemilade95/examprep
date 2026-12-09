@@ -62,8 +62,8 @@ export default function RegisterScreen({ navigation, route }) {
       setNotice({ text: 'Please enter your name, email and password.', ok: false });
       return;
     }
-    if (form.password.length < 8) {
-      setNotice({ text: 'Password must be at least 8 characters.', ok: false });
+    if (form.password.length < 8 || !/[A-Za-z]/.test(form.password) || !/\d/.test(form.password)) {
+      setNotice({ text: 'Password must be at least 8 characters, with a letter and a number.', ok: false });
       return;
     }
     setLoading(true);
@@ -232,7 +232,7 @@ export default function RegisterScreen({ navigation, route }) {
               placeholder="Enter your password"
               secureTextEntry
             />
-            <Text style={styles.hint}>Must be at least 8 characters</Text>
+            <Text style={styles.hint}>At least 8 characters, with a letter and a number</Text>
             <FigmaButton title="Create Account" onPress={submitDetails} loading={loading} style={styles.cta} />
             {slowHint ? <Text style={styles.hint}>Still waking the server — the first load can take up to a minute. Keep this screen open.</Text> : null}
             <TouchableOpacity onPress={() => navigation.navigate('Login')} style={styles.link}>
