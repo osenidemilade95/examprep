@@ -6,7 +6,7 @@ import React, {
   useRef,
   createContext,
 } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform, AppState, Modal } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Platform, AppState, Modal, ActivityIndicator } from 'react-native';
 import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -252,6 +252,8 @@ function AppShell() {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [serverReady, setServerReady] = useState(false);
+  const [slowConnect, setSlowConnect] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
   const [flash, setFlash] = useState('');
   const [sessionActive, setSessionActive] = useState(false);
@@ -324,8 +326,22 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
-    // Wake the sleeping backend now, while the user is still on Welcome.
-    pingHealth();
+    // Handshake gate: wake the sleeping backend and hold a connecting screen
+    // until it answers, so no screen sits on a dead-feeling spinner.
+    let active = true;
+    const startedAt = Date.now();
+    const slowTimer = setTimeout(() => { if (active) setSlowConnect(true); }, 10000);
+    (async () => {
+      while (active) {
+        const res = await pingHealth();
+        if (!active) return;
+        const status = res?.data?.data?.status || res?.data?.status;
+        if (status === 'ok') { setServerReady(true); return; }
+        if (Date.now() - startedAt > 75000) { setServerReady(true); return; }
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    })();
+    return () => { active = false; clearTimeout(slowTimer); };
   }, []);
 
   useEffect(() => {
@@ -422,6 +438,22 @@ function AppShell() {
         <Text style={styles.loadingTitle}>ExamPrep NG</Text>
         <Text style={styles.loadingHint}>Getting your exams ready…</Text>
         <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.ink} />
+      </View>
+    );
+  }
+
+  if (!serverReady && !isOffline) {
+    return (
+      <View style={styles.gate}>
+        <BrandMark width={250} height={62} style={{ marginBottom: 36 }} />
+        <ActivityIndicator size="large" color={colors.brand} />
+        <Text style={styles.gateTitle}>Connecting to ExamPrep NG</Text>
+        <Text style={styles.gateText}>
+          {slowConnect
+            ? 'Still connecting — the server is waking up. This can take up to a minute the first time.'
+            : 'Waking the exam server. This can take a few seconds.'}
+        </Text>
+        <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.white} />
       </View>
     );
   }
@@ -575,6 +607,9 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   loadingTitle: { color: colors.teal, fontSize: 18, fontWeight: '700', letterSpacing: 0.3 },
   loadingHint: { color: colors.muted, fontSize: 13 },
+  gate: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white, paddingHorizontal: 32 },
+  gateTitle: { color: colors.primaryDark, fontSize: 22, lineHeight: 28, fontWeight: '700', textAlign: 'center', marginTop: 28 },
+  gateText: { color: colors.muted, fontSize: 14, lineHeight: 22, textAlign: 'center', marginTop: 10, maxWidth: 320 },
   root: { flex: 1, backgroundColor: colors.ink },
   navigatorHost: { flex: 1 },
   flash: {
