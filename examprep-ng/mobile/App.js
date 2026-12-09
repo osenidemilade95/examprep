@@ -254,6 +254,8 @@ function AppShell() {
   const [loading, setLoading] = useState(true);
   const [serverReady, setServerReady] = useState(false);
   const [slowConnect, setSlowConnect] = useState(false);
+  const [gateFailed, setGateFailed] = useState(false);
+  const [gateAttempt, setGateAttempt] = useState(0);
   const [isOffline, setIsOffline] = useState(false);
   const [flash, setFlash] = useState('');
   const [sessionActive, setSessionActive] = useState(false);
@@ -318,10 +320,10 @@ function AppShell() {
   const checkNetwork = useCallback(async () => {
     try {
       const state = await Network.getNetworkStateAsync();
-      setIsOffline(!state.isConnected || state.isInternetReachable === false);
+      setIsOffline(state.isConnected === false);
     } catch (_) {
-      // A failed probe means we cannot trust live data; use the no-internet state.
-      setIsOffline(true);
+      // Probe failed but the radio may still work; let real API calls decide.
+      setIsOffline(false);
     }
   }, []);
 
@@ -330,6 +332,7 @@ function AppShell() {
     // until it answers, so no screen sits on a dead-feeling spinner.
     let active = true;
     const startedAt = Date.now();
+    setSlowConnect(false);
     const slowTimer = setTimeout(() => { if (active) setSlowConnect(true); }, 10000);
     (async () => {
       while (active) {
@@ -337,19 +340,19 @@ function AppShell() {
         if (!active) return;
         const status = res?.data?.data?.status || res?.data?.status;
         if (status === 'ok') { setServerReady(true); return; }
-        if (Date.now() - startedAt > 75000) { setServerReady(true); return; }
+        if (Date.now() - startedAt > 75000) { setGateFailed(true); return; }
         await new Promise((r) => setTimeout(r, 3000));
       }
     })();
     return () => { active = false; clearTimeout(slowTimer); };
-  }, []);
+  }, [gateAttempt]);
 
   useEffect(() => {
     let active = true;
     checkNetwork();
     const subscription = Network.addNetworkStateListener?.((state) => {
       if (active) {
-        setIsOffline(!state.isConnected || state.isInternetReachable === false);
+        setIsOffline(state.isConnected === false);
       }
     });
     const interval = setInterval(checkNetwork, 10000);
@@ -447,12 +450,24 @@ function AppShell() {
       <View style={styles.gate}>
         <BrandMark width={250} height={62} style={{ marginBottom: 36 }} />
         <ActivityIndicator size="large" color={colors.brand} />
-        <Text style={styles.gateTitle}>Connecting to ExamPrep NG</Text>
+        <Text style={styles.gateTitle}>{gateFailed ? "Couldn't connect to the server" : 'Connecting to ExamPrep NG'}</Text>
         <Text style={styles.gateText}>
-          {slowConnect
-            ? 'Still connecting — the server is waking up. This can take up to a minute the first time.'
-            : 'Waking the exam server. This can take a few seconds.'}
+          {gateFailed
+            ? 'The exam server did not answer. Check your connection, then try again — the first load after a long idle can take up to a minute.'
+            : slowConnect
+              ? 'Still connecting — the server is waking up. This can take up to a minute the first time.'
+              : 'Waking the exam server. This can take a few seconds.'}
         </Text>
+        {gateFailed ? (
+          <>
+            <TouchableOpacity style={styles.gateRetry} onPress={() => { setGateFailed(false); setGateAttempt((a) => a + 1); }}>
+              <Text style={styles.gateRetryText}>Try again</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setServerReady(true)} style={{ marginTop: 14, paddingVertical: 8 }}>
+              <Text style={styles.gateContinue}>Continue anyway</Text>
+            </TouchableOpacity>
+          </>
+        ) : null}
         <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.white} />
       </View>
     );
@@ -610,6 +625,9 @@ const makeStyles = (colors) => StyleSheet.create({
   gate: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white, paddingHorizontal: 32 },
   gateTitle: { color: colors.primaryDark, fontSize: 22, lineHeight: 28, fontWeight: '700', textAlign: 'center', marginTop: 28 },
   gateText: { color: colors.muted, fontSize: 14, lineHeight: 22, textAlign: 'center', marginTop: 10, maxWidth: 320 },
+  gateRetry: { backgroundColor: colors.brand, borderRadius: 12, paddingHorizontal: 28, paddingVertical: 13, marginTop: 24 },
+  gateRetryText: { color: colors.white, fontSize: 15, fontWeight: '700' },
+  gateContinue: { color: colors.brand, fontSize: 14, fontWeight: '600' },
   root: { flex: 1, backgroundColor: colors.ink },
   navigatorHost: { flex: 1 },
   flash: {
