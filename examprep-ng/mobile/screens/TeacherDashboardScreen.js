@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useScreenTheme } from '../theme';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback } from 'react';
 import { teacherAPI, unwrapList } from '../services/api';
 import { nameOf } from '../services/ui';
 
@@ -10,15 +12,14 @@ export default function TeacherDashboardScreen({ navigation }) {
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try { const list = unwrapList(await teacherAPI.listClasses(), 'classes'); if (active) setClasses(list); }
-      catch (_) { if (active) setClasses([]); }
-      finally { if (active) setLoading(false); }
-    })();
-    return () => { active = false; };
+  const reload = useCallback(async () => {
+    try { const list = unwrapList(await teacherAPI.listClasses(), 'classes'); setClasses(list); }
+    catch (_) { setClasses([]); }
+    finally { setLoading(false); }
   }, []);
+
+  useEffect(() => { reload(); }, [reload]);
+  useFocusEffect(useCallback(() => { reload(); }, [reload]));
 
   const totalStudents = classes.reduce((a, c) => a + (Number(c.student_count || c.member_count) || 0), 0);
 
@@ -43,7 +44,7 @@ export default function TeacherDashboardScreen({ navigation }) {
 
       <Text style={styles.section}>Your classes</Text>
       {loading ? <ActivityIndicator color={colors.brand} /> : classes.length === 0 ? (
-        <View style={styles.empty}><Text style={styles.emptyText}>No classes yet. Create one from the API/admin flow or ask admin.</Text></View>
+        <View style={styles.empty}><Text style={styles.emptyText}>No classes yet. Tap Create Class to make your first class and share the join code with your students.</Text></View>
       ) : classes.map((cls) => (
         <TouchableOpacity key={cls._id} style={styles.card} onPress={() => navigation.navigate('TeacherClass', { classItem: cls })}>
           <View style={{ flex: 1 }}>

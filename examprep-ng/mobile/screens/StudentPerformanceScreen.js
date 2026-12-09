@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useScreenTheme } from '../theme';
 import { teacherAPI, unwrapList } from '../services/api';
@@ -29,18 +29,66 @@ export default function StudentPerformanceScreen({ route }) {
     return () => { active = false; };
   }, [classId]);
 
+  const [exporting, setExporting] = useState(false);
+  const exportCsv = async () => {
+    if (!classId) return;
+    setExporting(true);
+    try {
+      const res = await teacherAPI.resultsExport(classId);
+      const text = typeof res?.data === 'string' ? res.data : JSON.stringify(res?.data || '');
+      if (Platform.OS === 'web') {
+        const blob = new Blob([text], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'class-results.csv'; a.click();
+        URL.revokeObjectURL(url);
+      } else {
+        const FS = await import('expo-file-system/legacy').catch(() => import('expo-file-system'));
+        const path = `${FS.cacheDirectory || ''}class-results.csv`;
+        await FS.writeAsStringAsync(path, text);
+        Alert.alert('Results saved', path);
+      }
+    } catch (e) {
+      Alert.alert('Could not export', e?.response?.data?.error?.message || e?.message || 'Please try again.');
+    } finally { setExporting(false); }
+  };
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
       <Text style={styles.eyebrow}>TEACHER</Text>
       <Text style={styles.title}>Student Performance</Text>
       <Text style={styles.subtext}>View class results and track progress.</Text>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: 16 }}>
+      <TouchableOpacity style={[styles.chip, styles.exportChip]} onPress={exportCsv} disabled={!classId || exporting}>
+        <Text style={[styles.chipText, styles.chipTextActive]}>{exporting ? 'Exporting…' : 'Export results CSV'}</Text>
+      </TouchableOpacity>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: 16, marginTop: 10 }}>
         {classes.map((c) => {
           const active = String(classId) === String(c._id);
           return <TouchableOpacity key={c._id} style={[styles.chip, active && styles.chipActive]} onPress={() => setClassId(c._id)}><Text style={[styles.chipText, active && styles.chipTextActive]}>{nameOf(c)}</Text></TouchableOpacity>;
         })}
       </ScrollView>
+
+      {!loading && results.length ? (() => {
+        const scored = results.filter((r) => r.percentage != null);
+        const top = scored.reduce((best, r) => (Number(r.percentage) > Number(best?.percentage ?? -1) ? r : best), null);
+        const avg = scored.length ? Math.round(scored.reduce((a, r) => a + Number(r.percentage || 0), 0) / scored.length) : null;
+        return (
+          <View style={styles.topRow}>
+            <View style={styles.topCard}>
+              <Text style={styles.topLabel}>Top performer</Text>
+              <Text style={styles.topName}>{top ? (top.student?.full_name || top.student_name || top.full_name || 'Student') : '—'}</Text>
+              <Text style={styles.topScore}>{top ? `${top.percentage}%` : '—'}</Text>
+            </View>
+            <View style={styles.topCard}>
+              <Text style={styles.topLabel}>Class average</Text>
+              <Text style={styles.topName}>{avg != null ? `${avg}%` : '—'}</Text>
+              <Text style={styles.topMeta}>{results.length} result{results.length === 1 ? '' : 's'}</Text>
+            </View>
+          </View>
+        );
+      })() : null}
 
       {loading ? <ActivityIndicator color={colors.brand} /> : results.length === 0 ? (
         <View style={styles.empty}><Ionicons name="bar-chart-outline" size={34} color={colors.primaryMid} /><Text style={styles.emptyTitle}>No results yet</Text><Text style={styles.emptyText}>Student results will appear here after assignments/sessions.</Text></View>
@@ -66,6 +114,7 @@ const makeStyles = (colors) => StyleSheet.create({
   chipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
   chipText: { color: colors.textBody, fontSize: 13, fontWeight: '500' },
   chipTextActive: { color: colors.primaryDark, fontWeight: '700' },
+  exportChip: { alignSelf: 'flex-start', backgroundColor: colors.primarySoft, borderColor: colors.brand },
   empty: { backgroundColor: colors.surfaceAlt, borderRadius: 16, padding: 24, alignItems: 'center', borderWidth: 1, borderColor: colors.line },
   emptyTitle: { color: colors.primaryDark, fontSize: 17, fontWeight: '700', marginTop: 10, marginBottom: 4 },
   emptyText: { color: colors.muted, textAlign: 'center' },
@@ -73,4 +122,10 @@ const makeStyles = (colors) => StyleSheet.create({
   cardTitle: { color: colors.primaryDark, fontSize: 15, fontWeight: '700' },
   cardMeta: { color: colors.muted, fontSize: 12, marginTop: 4 },
   score: { fontSize: 18, fontWeight: '700' },
+  topRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  topCard: { flex: 1, backgroundColor: colors.primarySoft, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.lineSoft },
+  topLabel: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' },
+  topName: { color: colors.primaryDark, fontSize: 16, fontWeight: '700', marginTop: 6 },
+  topScore: { color: colors.successDeep, fontSize: 22, fontWeight: '700', marginTop: 2 },
+  topMeta: { color: colors.muted, fontSize: 12, marginTop: 2 },
 });

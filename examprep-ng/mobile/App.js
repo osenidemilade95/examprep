@@ -47,6 +47,9 @@ import StudentPerformanceScreen from './screens/StudentPerformanceScreen';
 import AdminDashboardScreen from './screens/AdminDashboardScreen';
 import AdminListScreen from './screens/AdminListScreen';
 import AdminAnalyticsScreen from './screens/AdminAnalyticsScreen';
+import AdminProfileScreen from './screens/AdminProfileScreen';
+import AdminQuestionScreen from './screens/AdminQuestionScreen';
+import AdminSettingsScreen from './screens/AdminSettingsScreen';
 import SimpleInfoScreen from './screens/SimpleInfoScreen';
 import CreateClassScreen from './screens/CreateClassScreen';
 import TeacherLoginScreen from './screens/TeacherLoginScreen';
@@ -543,10 +546,12 @@ function AppShell() {
                 <Stack.Screen name="TeachersAdmin" component={AdminListScreen} initialParams={{ title: 'Teachers', subtitle: 'Review and manage teacher accounts.', type: 'teachers' }} />
                 <Stack.Screen name="AdminAnalytics" component={AdminAnalyticsScreen} />
                 <Stack.Screen name="ExamManagement" component={AdminListScreen} initialParams={{ title: 'Exam Management', subtitle: 'Manage exams, subjects, and questions.', type: 'questions' }} />
-                <Stack.Screen name="PaymentManagement" component={SimpleInfoScreen} initialParams={{ title: 'Payment Management', subtitle: 'Track plans and payment records.', icon: 'card-outline', items: [] }} />
-                <Stack.Screen name="ActivityLog" component={SimpleInfoScreen} initialParams={{ title: 'Activity Log', subtitle: 'Recent platform and admin activity.', icon: 'time-outline', items: [] }} />
-                <Stack.Screen name="AdminSettings" component={SimpleInfoScreen} initialParams={{ title: 'Admin Settings', subtitle: 'Platform configuration and controls.', icon: 'settings-outline', items: [] }} />
-                <Stack.Screen name="AdminProfile" component={SimpleInfoScreen} initialParams={{ title: 'Admin Profile', subtitle: 'Your admin account details.', icon: 'person-circle-outline', items: [] }} />
+                <Stack.Screen name="PaymentManagement" component={AdminListScreen} initialParams={{ title: 'Payment Management', subtitle: 'Free and Pro plans. Admins upgrade accounts here.', type: 'payments' }} />
+                <Stack.Screen name="ActivityLog" component={AdminListScreen} initialParams={{ title: 'Activity Log', subtitle: 'Recently closed error reports.', type: 'activity' }} />
+                <Stack.Screen name="ReportsAdmin" component={AdminListScreen} initialParams={{ title: 'Reports', subtitle: 'Review and close student error reports.', type: 'reports' }} />
+                <Stack.Screen name="AdminSettings" component={AdminSettingsScreen} />
+                <Stack.Screen name="AdminQuestion" component={AdminQuestionScreen} />
+                <Stack.Screen name="AdminProfile" component={AdminProfileScreen} />
               </Stack.Navigator>
             </NavigationContainer>
           </View>

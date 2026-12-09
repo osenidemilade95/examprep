@@ -123,6 +123,8 @@ export const classesAPI = {
   join: (joinCode) => api.post('/classes/join', { join_code: joinCode }),
   assignments: (classId) => api.get(`/classes/${classId}/assignments`),
   results: (classId) => api.get(`/classes/${classId}/results`),
+  resultsExport: (classId) =>
+    api.get(`/classes/${classId}/results/export`, { responseType: 'text', transformResponse: [(data) => data] }),
 };
 
 export const bookmarksAPI = {
@@ -141,13 +143,29 @@ export const teacherAPI = {
   createAssignment: (classId, data) => api.post(`/classes/${classId}/assignments`, data),
   assignments: (classId) => api.get(`/classes/${classId}/assignments`),
   results: (classId) => api.get(`/classes/${classId}/results`),
+  resultsExport: (classId) =>
+    api.get(`/classes/${classId}/results/export`, { responseType: 'text', transformResponse: [(data) => data] }),
 };
 
 export const adminAPI = {
-  analytics: () => api.get('/admin/analytics'),
+  analytics: (params = {}) => api.get('/admin/analytics', { params }),
   users: (params = {}) => api.get('/admin/users', { params }),
+  updateUser: (id, data) => api.patch(`/admin/users/${id}`, data),
+  teachers: (params = {}) => api.get('/admin/teachers', { params }),
+  approveTeacher: (id, decision) => api.patch(`/admin/teachers/${id}/approval`, { decision }),
+  inviteAdmin: (email) => api.post('/admin/invites', { email }),
   questions: (params = {}) => api.get('/admin/questions', { params }),
+  questionStatus: (id, status) => api.patch(`/admin/questions/${id}/status`, { status }),
   reports: (params = {}) => api.get('/admin/reports', { params }),
+  resolveReport: (id, action, resolution) => api.patch(`/admin/reports/${id}`, { action, resolution }),
+  createQuestion: (data) => api.post('/admin/questions', data),
+  updateQuestion: (id, data) => api.patch(`/admin/questions/${id}`, data),
+  draftExplanation: (id) => api.post(`/admin/questions/${id}/draft-explanation`),
+  bulkQuestions: (csvText) => {
+    const form = new FormData();
+    form.append('file', new Blob([csvText], { type: 'text/csv' }), 'questions.csv');
+    return api.post('/admin/questions/bulk-csv', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+  },
 };
 
 export default api;
