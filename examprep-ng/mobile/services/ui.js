@@ -1,5 +1,3 @@
-import { Alert, Platform } from 'react-native';
-
 // Small normalisers so screens can read backend snake_case and older response shapes.
 export const optionRows = (options) => {
   if (!options) return [];
@@ -39,16 +37,4 @@ export const statusColor = (status, palette) => {
     unrated: palette?.muted || '#70798A',
   };
   return tokens[status] || tokens.unrated;
-};
-
-// Alert.alert does nothing on web, so fall back to confirm() there
-export const confirmAction = ({ title, message, confirmText = 'OK', destructive = false, onConfirm }) => {
-  if (Platform.OS === 'web') {
-    if (window.confirm(`${title}\n\n${message}`)) onConfirm();
-    return;
-  }
-  Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: confirmText, style: destructive ? 'destructive' : 'default', onPress: onConfirm },
-  ]);
 };

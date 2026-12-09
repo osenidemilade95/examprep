@@ -1,48 +1,48 @@
-import React, { useCallback, useContext, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useContext, useEffect, useState } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthContext } from '../App';
-import { useFocusEffect } from '@react-navigation/native';
-import { analyticsAPI, unwrap } from '../services/api';
-import { fetchHistory, findRunningMock, resumeSession } from '../services/history';
-import { fetchUsage, isProUser } from '../services/usageLimits';
+import { analyticsAPI, sessionAPI, unwrap } from '../services/api';
 import { examNameOf, nameOf } from '../services/ui';
 import { radius, spacing, type, useScreenTheme } from '../theme';
 import BrandMark from '../components/BrandMark';
 
 export default function DashboardScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
-  const { user, confirmLogout } = useContext(AuthContext);
+  const { user, logout } = useContext(AuthContext);
   const [stats, setStats] = useState({ sessions: null, strong: null, weak: null });
-  const [running, setRunning] = useState(null);
-  const [usage, setUsage] = useState(null);
-  const isPro = isProUser(user);
 
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      (async () => {
-        const [history, mastery, today] = await Promise.all([
-          fetchHistory().catch(() => null),
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [history, mastery] = await Promise.all([
+          sessionAPI.history().catch(() => null),
           analyticsAPI.mastery().catch(() => null),
-          fetchUsage().catch(() => null),
         ]);
         if (!active) return;
+        const historyData = history ? unwrap(history) : null;
+        const sessions = historyData
+          ? Array.isArray(historyData)
+            ? historyData.length
+            : historyData?.sessions?.length || 0
+          : null;
         const masteryData = mastery ? unwrap(mastery) : null;
-        const rows = (masteryData?.subjects || []).flatMap((group) => group.topics || []);
+        const groups = masteryData?.subjects || [];
+        const rows = groups.flatMap((group) => group.topics || []);
         setStats({
-          sessions: history ? history.total : null,
+          sessions,
           strong: masteryData ? rows.filter((row) => row.status === 'strong').length : null,
           weak: masteryData ? rows.filter((row) => row.status === 'weak').length : null,
         });
-        setRunning(history ? findRunningMock(history.sessions) || null : null);
-        setUsage(today);
-      })();
-      return () => {
-        active = false;
-      };
-    }, []),
-  );
+      } catch (_) {
+        if (active) setStats({ sessions: null, strong: null, weak: null });
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const firstName = (user?.full_name || user?.name || 'Student').split(' ')[0];
   const subjects = (user?.selected_subjects || []).map(nameOf).slice(0, 3).join(' · ');
@@ -52,13 +52,11 @@ export default function DashboardScreen({ navigation }) {
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Text style={styles.hello}>Hello, {firstName}!</Text>
-          <Text style={styles.meta}>{examNameOf(user)} · {isPro ? 'Pro plan' : 'Free plan'}</Text>
+          <Text style={styles.meta}>Keep going! You're on track</Text>
         </View>
-        {user?.plan_tier !== 'pro' ? (
-          <TouchableOpacity style={styles.premiumBtn} onPress={() => navigation.navigate('Premium')}>
-            <Text style={styles.premiumBtnText}>Go Premium</Text>
-          </TouchableOpacity>
-        ) : null}
+        <TouchableOpacity style={styles.premiumBtn} onPress={() => navigation.navigate('Premium')}>
+          <Text style={styles.premiumBtnText}>Go Premium</Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.heroCard}>
@@ -73,36 +71,6 @@ export default function DashboardScreen({ navigation }) {
           <Ionicons name="arrow-forward" size={18} color={colors.white} />
         </TouchableOpacity>
       </View>
-
-      {running ? (
-        <TouchableOpacity style={styles.runningCard} activeOpacity={0.85} onPress={() => resumeSession(navigation, running)}>
-          <Ionicons name="time-outline" size={20} color={colors.amberStrong} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.runningTitle}>Your {nameOf(running.subject)} mock is still running</Text>
-            <Text style={styles.runningText}>Tap to continue. The timer keeps going.</Text>
-          </View>
-          <Ionicons name="arrow-forward" size={18} color={colors.primaryDark} />
-        </TouchableOpacity>
-      ) : null}
-
-      {usage ? (
-        <View style={styles.usageCard}>
-          <Text style={styles.usageTitle}>Today</Text>
-          {isPro ? (
-            <Text style={styles.usageLine}>Pro plan: no daily limits. {usage.mocks?.started || 0} mock(s) started today.</Text>
-          ) : (
-            <>
-              <Text style={styles.usageLine}>Mocks left: {usage.mocks?.remaining} of {usage.mocks?.limit} subjects (1 a day in each)</Text>
-              {(usage.practice || []).map((row) => (
-                <Text key={row.subject_id} style={styles.usageLine}>
-                  {row.subject_name}: {row.answered}/{row.limit} practice questions{row.mock?.remaining === 0 ? ' · mock done' : ''}
-                </Text>
-              ))}
-              <Text style={styles.usageHint}>Free limits reset at midnight.</Text>
-            </>
-          )}
-        </View>
-      ) : null}
 
       <View style={styles.stats}>
         <Stat label="Sessions" value={stats.sessions} icon="time-outline" color={colors.brand} bg={colors.primarySoft} />
@@ -123,7 +91,12 @@ export default function DashboardScreen({ navigation }) {
       <TouchableOpacity
         style={styles.logout}
         activeOpacity={0.8}
-        onPress={confirmLogout}
+        onPress={() =>
+          Alert.alert('Log out?', 'You will need to log in again to continue studying.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Log out', style: 'destructive', onPress: logout },
+          ])
+        }
       >
         <Ionicons name="log-out-outline" size={16} color={colors.muted} />
         <Text style={styles.logoutText}>Log out</Text>
@@ -185,13 +158,6 @@ const makeStyles = (colors) =>
     statValue: { fontSize: 24, fontWeight: '700' },
     statLabel: { color: colors.muted, fontSize: 12, marginTop: 2 },
     sectionLabel: { color: colors.primaryDark, fontSize: 18, fontWeight: '700', marginBottom: 12 },
-    runningCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, backgroundColor: colors.amberSoft, borderWidth: 1, borderColor: colors.amber, marginBottom: 16 },
-    runningTitle: { color: colors.primaryDark, fontSize: 14, fontWeight: '700' },
-    runningText: { color: colors.textBody, fontSize: 12, marginTop: 2 },
-    usageCard: { padding: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, marginBottom: 16, gap: 4 },
-    usageTitle: { color: colors.primaryDark, fontSize: 16, fontWeight: '700', marginBottom: 4 },
-    usageLine: { color: colors.textBody, fontSize: 13, lineHeight: 19 },
-    usageHint: { color: colors.muted, fontSize: 12, marginTop: 4 },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
     actionCard: { width: '48%', backgroundColor: colors.surfaceAlt, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E8EEF8', minHeight: 132 },
     actionIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', marginBottom: 14, borderWidth: 1, borderColor: colors.line },

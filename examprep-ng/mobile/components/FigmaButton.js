@@ -12,14 +12,12 @@ export default function FigmaButton({
   icon,
   style,
   textStyle,
-  testID,
 }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const isPrimary = variant === 'primary';
   const isSecondary = variant === 'secondary';
   return (
     <TouchableOpacity
-      testID={testID}
       activeOpacity={0.85}
       onPress={onPress}
       disabled={disabled || loading}

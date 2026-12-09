@@ -4,182 +4,73 @@ import { Ionicons } from '@expo/vector-icons';
 import { useScreenTheme } from '../theme';
 import { teacherAPI, unwrapList } from '../services/api';
 import { nameOf } from '../services/ui';
-import { downloadResultsCsv, formatDateTime, modeLabel, plural, serverMessage } from '../services/teacher';
-
-const PAGE_SIZE = 5;
-const STATUS = {
-  not_started: { label: 'Not started', tone: 'grey' },
-  in_progress: { label: 'In progress', tone: 'amber' },
-  completed: { label: 'Completed', tone: 'green' },
-  missed: { label: 'Missed', tone: 'red' },
-};
 
 export default function StudentPerformanceScreen({ route }) {
   const { colors, styles } = useScreenTheme(makeStyles);
-  const [classes, setClasses] = useState(null);
-  const [classId, setClassId] = useState(route.params?.classId || '');
-  const [page, setPage] = useState(1);
-  const [data, setData] = useState(null);
-  const [pages, setPages] = useState(1);
-  const [total, setTotal] = useState(0);
+  const [classes, setClasses] = useState(route.params?.classes || []);
+  const [classId, setClassId] = useState(route.params?.classes?.[0]?._id || '');
+  const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [downloading, setDownloading] = useState(false);
-  const [error, setError] = useState('');
 
   useEffect(() => {
-    teacherAPI.listClasses().then((res) => {
-      const list = unwrapList(res, 'classes');
-      setClasses(list);
-      if (!list.some((c) => String(c._id) === String(classId))) setClassId(list[0]?._id || '');
-    }).catch((err) => { setClasses([]); setError(serverMessage(err, 'Could not load your classes. Try again.')); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (classes.length) return;
+    teacherAPI.listClasses().then((res) => { const list = unwrapList(res, 'classes'); setClasses(list); if (list[0]?._id) setClassId(list[0]._id); }).catch(() => {});
   }, []);
 
   useEffect(() => {
-    if (!classId || !classes) return undefined;
+    if (!classId) return;
     let active = true;
     setLoading(true);
     (async () => {
-      try {
-        const res = await teacherAPI.results(classId, { limit: PAGE_SIZE, page });
-        if (!active) return;
-        setData(res?.data?.data || null);
-        setPages(res?.data?.pagination?.pages || 1);
-        setTotal(res?.data?.pagination?.total || 0);
-        setError('');
-      } catch (err) {
-        if (active) { setData(null); setError(serverMessage(err, 'Could not load results. Try again.')); }
-      } finally { if (active) setLoading(false); }
+      try { const list = unwrapList(await teacherAPI.results(classId), 'results'); if (active) setResults(list); }
+      catch (_) { if (active) setResults([]); }
+      finally { if (active) setLoading(false); }
     })();
     return () => { active = false; };
-  }, [classId, page, classes]);
-
-  const pickClass = (id) => { setClassId(id); setPage(1); };
-
-  const download = async () => {
-    setDownloading(true);
-    setError('');
-    try { await downloadResultsCsv(data.class); }
-    catch (err) { setError(err?.message || 'Could not download the results. Try again.'); }
-    finally { setDownloading(false); }
-  };
-
-  const scoreColor = (p) => (p >= 70 ? colors.success : p >= 50 ? colors.amberStrong : colors.danger);
-  const tone = { grey: colors.surfaceAlt, amber: colors.amberSoft || colors.surfaceAlt, green: colors.successSoft, red: colors.dangerSoft || colors.surfaceAlt };
+  }, [classId]);
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
       <Text style={styles.eyebrow}>TEACHER</Text>
-      <Text style={styles.title}>{data?.class ? `Results for ${data.class.name}` : 'Results'}</Text>
-      <Text style={styles.subtext}>{data ? `${plural(data.student_count, 'student')} · ${plural(total, 'assignment')}` : 'See how each student did on every assignment.'}</Text>
+      <Text style={styles.title}>Student Performance</Text>
+      <Text style={styles.subtext}>View class results and track progress.</Text>
 
-      {classes && classes.length > 1 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: 16 }}>
-          {classes.map((c) => {
-            const active = String(classId) === String(c._id);
-            return <TouchableOpacity key={c._id} style={[styles.chip, active && styles.chipActive]} onPress={() => pickClass(c._id)}><Text style={[styles.chipText, active && styles.chipTextActive]}>{c.name}</Text></TouchableOpacity>;
-          })}
-        </ScrollView>
-      ) : null}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: 16 }}>
+        {classes.map((c) => {
+          const active = String(classId) === String(c._id);
+          return <TouchableOpacity key={c._id} style={[styles.chip, active && styles.chipActive]} onPress={() => setClassId(c._id)}><Text style={[styles.chipText, active && styles.chipTextActive]}>{nameOf(c)}</Text></TouchableOpacity>;
+        })}
+      </ScrollView>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {classes && !classes.length ? <Text style={styles.muted}>No classes yet. Create a class to see results here.</Text> : null}
-
-      {data ? (
-        <>
-          <DownloadButton onPress={download} busy={downloading} colors={colors} styles={styles} />
-
-          <Text style={styles.section}>Weak topics</Text>
-          <View style={styles.box}>
-            {data.weak_topics?.length ? data.weak_topics.map((w) => (
-              <View key={`${w.topic?._id}`} style={styles.weakRow}>
-                <Text style={styles.weakName}>{nameOf(w.topic)} <Text style={styles.muted}>{nameOf(w.subject)}</Text></Text>
-                <Text style={styles.weakCount}>{w.weak_count} of {data.student_count} weak</Text>
-              </View>
-            )) : <Text style={styles.muted}>No weak topics yet. They show once students have answered enough questions.</Text>}
+      {loading ? <ActivityIndicator color={colors.brand} /> : results.length === 0 ? (
+        <View style={styles.empty}><Ionicons name="bar-chart-outline" size={34} color={colors.primaryMid} /><Text style={styles.emptyTitle}>No results yet</Text><Text style={styles.emptyText}>Student results will appear here after assignments/sessions.</Text></View>
+      ) : results.map((r, i) => (
+        <View key={r._id || i} style={styles.card}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.cardTitle}>{r.student?.full_name || r.student_name || r.full_name || 'Student'}</Text>
+            <Text style={styles.cardMeta}>{r.assignment?.title || r.title || 'Assignment'} · {r.percentage != null ? `${r.percentage}%` : '—'}</Text>
           </View>
-
-          <Text style={styles.section}>Assignments</Text>
-          {loading ? <ActivityIndicator color={colors.brand} /> : data.assignments.length === 0 ? (
-            <View style={styles.box}><Ionicons name="bar-chart-outline" size={28} color={colors.primaryMid} /><Text style={styles.muted}>No assignments yet. Set one from the class page.</Text></View>
-          ) : data.assignments.map((a) => (
-            <View key={a._id} style={styles.card}>
-              <Text style={styles.cardTitle}>{a.title} · {modeLabel(a.mode)}</Text>
-              <Text style={styles.cardMeta}>{nameOf(a.subject)}{a.topic ? ` · ${nameOf(a.topic)}` : ''} · {a.question_count} questions · Due {formatDateTime(a.deadline)}</Text>
-              <View style={styles.summary}>
-                <View style={styles.summaryItem}><Text style={styles.summaryValue}>{a.completed_count}/{a.student_count}</Text><Text style={styles.muted}>Completed</Text></View>
-                <View style={styles.summaryItem}><Text style={styles.summaryValue}>{a.average_percentage == null ? '-' : `${Math.round(a.average_percentage)}%`}</Text><Text style={styles.muted}>Average</Text></View>
-              </View>
-              {a.students.length === 0 ? <Text style={styles.muted}>No students were in the class before the deadline.</Text> : a.students.map((s) => {
-                const status = STATUS[s.status] || STATUS.not_started;
-                const done = s.status === 'completed';
-                return (
-                  <View key={s._id} style={styles.studentRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.studentName}>{s.full_name}</Text>
-                      <Text style={styles.muted}>{done ? `${s.raw_score}/${s.total_questions} · ${formatDateTime(s.submitted_at)}` : ' '}</Text>
-                    </View>
-                    {done ? <Text style={[styles.percent, { color: scoreColor(s.percentage) }]}>{Math.round(s.percentage)}%</Text> : null}
-                    <View style={[styles.badge, { backgroundColor: tone[status.tone] }]}><Text style={styles.badgeText}>{status.label}</Text></View>
-                  </View>
-                );
-              })}
-            </View>
-          ))}
-
-          {pages > 1 ? (
-            <View style={styles.pager}>
-              <TouchableOpacity disabled={page <= 1} onPress={() => setPage(page - 1)} style={[styles.pageBtn, page <= 1 && styles.disabled]}><Text style={styles.pageText}>Previous</Text></TouchableOpacity>
-              <Text style={styles.muted}>Page {page} of {pages}</Text>
-              <TouchableOpacity disabled={page >= pages} onPress={() => setPage(page + 1)} style={[styles.pageBtn, page >= pages && styles.disabled]}><Text style={styles.pageText}>Next</Text></TouchableOpacity>
-            </View>
-          ) : null}
-        </>
-      ) : loading ? <ActivityIndicator color={colors.brand} /> : null}
+          <Text style={[styles.score, { color: (Number(r.percentage) || 0) >= 50 ? colors.success : colors.danger }]}>{r.percentage != null ? `${r.percentage}%` : '—'}</Text>
+        </View>
+      ))}
     </ScrollView>
-  );
-}
-
-function DownloadButton({ onPress, busy, colors, styles }) {
-  return (
-    <TouchableOpacity style={styles.download} onPress={onPress} disabled={busy} activeOpacity={0.85}>
-      {busy ? <ActivityIndicator color={colors.brand} /> : <Ionicons name="download-outline" size={18} color={colors.brand} />}
-      <Text style={styles.downloadText}>{busy ? 'Downloading...' : 'Download results (CSV)'}</Text>
-    </TouchableOpacity>
   );
 }
 
 const makeStyles = (colors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.white, padding: 16 },
   eyebrow: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 8 },
-  title: { fontSize: 28, fontWeight: '700', color: colors.primaryDark, marginBottom: 4 },
+  title: { fontSize: 30, fontWeight: '700', color: colors.primaryDark, marginBottom: 4 },
   subtext: { color: colors.muted, fontSize: 13, lineHeight: 20, marginBottom: 16 },
-  error: { color: colors.danger, fontSize: 13, marginBottom: 12 },
-  muted: { color: colors.muted, fontSize: 12 },
   chip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   chipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
   chipText: { color: colors.textBody, fontSize: 13, fontWeight: '500' },
   chipTextActive: { color: colors.primaryDark, fontWeight: '700' },
-  download: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: colors.brand, marginBottom: 6 },
-  downloadText: { color: colors.brand, fontSize: 14, fontWeight: '700' },
-  section: { fontSize: 18, fontWeight: '700', color: colors.primaryDark, marginTop: 14, marginBottom: 10 },
-  box: { backgroundColor: colors.surfaceAlt, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: colors.line, gap: 8, alignItems: 'stretch' },
-  weakRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
-  weakName: { color: colors.primaryDark, fontSize: 14, fontWeight: '700', flex: 1 },
-  weakCount: { color: colors.primaryDark, fontSize: 13 },
-  card: { backgroundColor: colors.white, borderRadius: 16, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: colors.line },
+  empty: { backgroundColor: colors.surfaceAlt, borderRadius: 16, padding: 24, alignItems: 'center', borderWidth: 1, borderColor: colors.line },
+  emptyTitle: { color: colors.primaryDark, fontSize: 17, fontWeight: '700', marginTop: 10, marginBottom: 4 },
+  emptyText: { color: colors.muted, textAlign: 'center' },
+  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderRadius: 16, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: colors.line },
   cardTitle: { color: colors.primaryDark, fontSize: 15, fontWeight: '700' },
   cardMeta: { color: colors.muted, fontSize: 12, marginTop: 4 },
-  summary: { flexDirection: 'row', gap: 24, marginVertical: 12 },
-  summaryItem: { alignItems: 'flex-start' },
-  summaryValue: { color: colors.primaryDark, fontSize: 20, fontWeight: '800' },
-  studentRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.line },
-  studentName: { color: colors.primaryDark, fontSize: 14, fontWeight: '600' },
-  percent: { fontSize: 15, fontWeight: '800' },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  badgeText: { color: colors.primaryDark, fontSize: 11, fontWeight: '700' },
-  pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
-  pageBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: colors.line },
-  pageText: { color: colors.primaryDark, fontSize: 13, fontWeight: '700' },
-  disabled: { opacity: 0.4 },
+  score: { fontSize: 18, fontWeight: '700' },
 });

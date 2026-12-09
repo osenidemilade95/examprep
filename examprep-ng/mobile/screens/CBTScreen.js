@@ -3,6 +3,7 @@ import { useScreenTheme } from '../theme';
 import {
   View,
   Text,
+  TextInput,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
@@ -12,14 +13,13 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { AuthContext } from '../App';
 import { catalogAPI, sessionAPI, unwrap, unwrapList } from '../services/api';
-import { confirmAction, examIdOf, idOf, nameOf, optionRows } from '../services/ui';
-import { fetchUsage, isProUser, isQuotaError, subjectUsage } from '../services/usageLimits';
-import { fetchHistory, findRunningMock } from '../services/history';
+import { examIdOf, idOf, nameOf, optionRows } from '../services/ui';
+import { canTakeMock, consumeMock, isProUser } from '../services/usageLimits';
 import { Ionicons } from '@expo/vector-icons';
 import FigmaButton from '../components/FigmaButton';
 
-// Answering after the server timer ran out, or after another device submitted
-const FINISHED_CODES = ['SESSION_EXPIRED', 'SESSION_FINISHED'];
+const DEFAULT_MOCK_SECONDS = 30 * 60;
+const COUNT_CHOICES = [10, 20, 40, null];
 
 const formatTime = (seconds) => {
   if (seconds == null) return '00:00';
@@ -30,7 +30,7 @@ const formatTime = (seconds) => {
 
 export default function CBTScreen({ route, navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
-  const { user, setSessionActive } = useContext(AuthContext);
+  const { user } = useContext(AuthContext);
   const params = route.params || {};
   const assignmentMode = Boolean(params.assignmentId);
   const [mode, setMode] = useState(
@@ -47,16 +47,11 @@ export default function CBTScreen({ route, navigation }) {
   );
   const [years, setYears] = useState([]);
   const [year, setYear] = useState(null);
-  const studyCount = 20;
-  const [usage, setUsage] = useState(null);
-  const [runningMock, setRunningMock] = useState(null);
-  const [questions, setQuestions] = useState([]);
+  const questionCount = 50;
+  const [customCount] = useState('');
 
-  // Tells App.js to hide the tab bar in Focus Mode
-  useEffect(() => {
-    setSessionActive?.(questions.length > 0);
-  }, [questions.length, setSessionActive]);
-  useEffect(() => () => setSessionActive?.(false), [setSessionActive]);
+  const [customMinutes, setCustomMinutes] = useState('');
+  const [questions, setQuestions] = useState([]);
   const [sessionId, setSessionId] = useState(null);
   const [sessionIds, setSessionIds] = useState([]);
   const [questionSessionMap, setQuestionSessionMap] = useState({});
@@ -73,8 +68,8 @@ export default function CBTScreen({ route, navigation }) {
   const deadlineRef = useRef(0);
   const submittedRef = useRef(false);
   const submitRef = useRef(async () => {});
+  const inSessionRef = useRef(false);
   const returningFromResult = useRef(false);
-  const freeMocks = !isStudy && !assignmentMode && !isProUser(user);
 
   const examKey = examIds.map(String).join(',');
 
@@ -148,23 +143,39 @@ export default function CBTScreen({ route, navigation }) {
   }, [examIds[0], subjectIds[0]]);
 
 
-  const mockExam = exams.find((exam) => String(exam._id) === String(examIds[0]));
+  const customNumber = Number(customCount);
+  const hasCustomCount =
+    customCount !== '' && Number.isInteger(customNumber) && customNumber >= 1;
+  const customInvalid = customCount !== '' && !hasCustomCount;
+  const chosenCount = hasCustomCount ? customNumber : questionCount;
 
-  // Free plan: subjects that already had today's mock
-  const loadUsage = useCallback(() => {
-    if (!freeMocks || !examIds[0]) { setUsage(null); return; }
-    fetchUsage(examIds[0]).then(setUsage).catch(() => setUsage(null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [freeMocks, examIds[0]]);
-  useEffect(() => { loadUsage(); }, [loadUsage]);
+  // Exam time is configurable in exam mode only; study sessions are always untimed.
+  const minutesNumber = Number(customMinutes);
+  const hasCustomMinutes =
+    customMinutes !== '' &&
+    Number.isInteger(minutesNumber) &&
+    minutesNumber >= 1 &&
+    minutesNumber <= 300;
+  const minutesInvalid = customMinutes !== '' && !hasCustomMinutes;
+  const chosenMinutes = hasCustomMinutes ? minutesNumber : null;
 
-  const loadRunningMock = useCallback(() => {
-    fetchHistory({ mode: 'cbt', limit: 5 })
-      .then(({ sessions }) => setRunningMock(findRunningMock(sessions) || null))
-      .catch(() => setRunningMock(null));
-  }, []);
-
-  const mockDone = (subjectId) => subjectUsage(usage, subjectId)?.mock?.remaining === 0;
+  const chosenExams = exams.filter((exam) =>
+    examIds.some((id) => String(id) === String(exam._id)),
+  );
+  const defaultCount = chosenExams.length
+    ? Math.max(
+        ...chosenExams.map((exam) =>
+          Number(exam.cbt_question_count || exam.default_question_count || 60),
+        ),
+      )
+    : 60;
+  const defaultMinutes = chosenExams.length
+    ? Math.max(
+        ...chosenExams.map((exam) =>
+          Number(exam.cbt_duration_minutes || exam.duration_minutes || 45),
+        ),
+      )
+    : 45;
 
   const finishSession = async () => {
     const ids = sessionIds.length ? sessionIds : sessionId ? [sessionId] : [];
@@ -187,7 +198,6 @@ export default function CBTScreen({ route, navigation }) {
       });
       const percentage = agg.total_questions ? Math.round((agg.raw_score / agg.total_questions) * 100) : 0;
       setSubmitting(false);
-      returningFromResult.current = true;
       navigation.navigate('Result', { sessionId: ids[0], sessionIds: ids, result: { ...agg, percentage } });
     } catch (err) {
       submittedRef.current = false;
@@ -218,24 +228,14 @@ export default function CBTScreen({ route, navigation }) {
   }, [sessionId]);
 
   const beginSession = ({ list, id, ids = [], qMap = {}, seconds, study = false }) => {
-    const saved = list.filter((q) => q.selected_option);
-    const firstOpen = list.findIndex((q) => !q.selected_option);
     setQuestions(list);
     setSessionId(id);
     setSessionIds(ids.length ? ids : id ? [id] : []);
     setQuestionSessionMap(qMap);
-    setCurrentQ(firstOpen > 0 ? firstOpen : 0);
-    setAnswers(Object.fromEntries(saved.map((q) => [q._id, q.selected_option])));
-    setFlags(Object.fromEntries(list.filter((q) => q.is_flagged_for_review).map((q) => [q._id, true])));
-    setFeedbackByQuestion(
-      study
-        ? Object.fromEntries(
-            saved
-              .filter((q) => q.correct_option)
-              .map((q) => [q._id, { isCorrect: q.is_correct, correctAnswer: q.correct_option, explanation: q.explanation_text }]),
-          )
-        : {},
-    );
+    setCurrentQ(0);
+    setAnswers({});
+    setFlags({});
+    setFeedbackByQuestion({});
     setStudySession(study);
     setTimeRemaining(study ? null : seconds);
     setSaveError('');
@@ -262,46 +262,26 @@ export default function CBTScreen({ route, navigation }) {
     deadlineRef.current = 0;
   }, []);
 
-  // Only coming back from the result resets the screen. Switching tabs mid mock keeps it.
+  useEffect(() => {
+    inSessionRef.current = questions.length > 0;
+  }, [questions.length]);
+
   useFocusEffect(
     useCallback(() => {
       if (returningFromResult.current) {
         resetToSetup();
         returningFromResult.current = false;
       }
-      loadRunningMock();
-      loadUsage();
-    }, [resetToSetup, loadRunningMock, loadUsage]),
+      return () => {
+        if (inSessionRef.current) returningFromResult.current = true;
+      };
+    }, [resetToSetup]),
   );
-
-  const openSession = async (id) => {
-    setLoading(true);
-    try {
-      const session = unwrap(await sessionAPI.get(id)).session;
-      if (!session || session.status !== 'in_progress') {
-        returningFromResult.current = true;
-        navigation.navigate('Result', { sessionId: id });
-        return;
-      }
-      beginSession({ list: session.questions || [], id: session._id, seconds: Number(session.seconds_remaining) || 0, study: session.mode !== 'cbt' });
-    } catch (err) {
-      Alert.alert('Could not open session', err?.response?.data?.error?.message || 'Check your connection and try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!params.resumeSessionId) return;
-    openSession(params.resumeSessionId);
-    navigation.setParams({ resumeSessionId: undefined });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.resumeSessionId]);
 
   const toggleExam = (id) => {
     const key = String(id);
     const selected = examIds.some((examId) => String(examId) === key);
-    if (assignmentMode || !isStudy) {
+    if (assignmentMode) {
       setExamIds([id]);
     } else {
       setExamIds(selected ? examIds.filter((examId) => String(examId) !== key) : [...examIds, id]);
@@ -314,7 +294,7 @@ export default function CBTScreen({ route, navigation }) {
   const toggleSubject = (id) => {
     const key = String(id);
     const selected = subjectIds.some((subjectId) => String(subjectId) === key);
-    if (assignmentMode || !isStudy) {
+    if (assignmentMode) {
       setSubjectIds(selected ? [] : [id]);
     } else {
       setSubjectIds(
@@ -324,53 +304,32 @@ export default function CBTScreen({ route, navigation }) {
     setYear(null);
   };
 
-  // The server allows one running mock and returns it with a 200 instead of starting another
-  const startMock = async () => {
-    const examId = examIds[0];
-    const subjectId = subjectIds[0];
-    if (!assignmentMode && (!examId || !subjectId)) {
-      Alert.alert('Choose a subject', 'Pick an exam and a subject before starting.');
-      return;
-    }
-    if (freeMocks) {
-      try {
-        const row = subjectUsage(await fetchUsage(examId), subjectId);
-        if (row?.mock?.remaining === 0) {
-          Alert.alert(
-            'Daily mock limit reached',
-            `You've already done today's mock in ${row.subject_name}. Free users get 1 mock a day in each subject. Pick another subject, come back tomorrow, or go Premium.`,
-          );
-          return;
-        }
-      } catch (_) {
-        // the server still refuses anything over the limit
-      }
-    }
-
-    setLoading(true);
-    try {
-      const res = await sessionAPI.start(
-        assignmentMode ? { assignment_id: params.assignmentId } : { mode: 'cbt', exam_id: examId, subject_id: subjectId },
-      );
-      const session = unwrap(res).session;
-      if (res.status === 200 && !assignmentMode && String(session.subject) !== String(subjectId)) {
-        const running = subjects.find((s) => String(s._id) === String(session.subject));
-        Alert.alert('You already have a mock running', `Your ${nameOf(running || 'other')} mock is still running, so it has been opened. Finish it before starting another.`);
-      }
-      beginSession({ list: session.questions || [], id: session._id, seconds: Number(session.seconds_remaining) || 0 });
-    } catch (err) {
-      const message = err?.response?.data?.error?.message || 'Check your connection.';
-      Alert.alert(isQuotaError(err) ? 'Daily limit reached' : 'Mock unavailable', message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const startStudy = async () => {
+  const startCBT = async () => {
     if (examIds.length === 0 || subjectIds.length === 0) {
       Alert.alert('Choose a subject', 'Pick at least one exam and subject before starting.');
       return;
     }
+    if (customInvalid) {
+      Alert.alert('Question count', 'Enter a valid number of questions.');
+      return;
+    }
+    if (!isStudy && minutesInvalid) {
+      Alert.alert('Exam time', 'Enter an exam time between 1 and 300 minutes.');
+      return;
+    }
+    // Free users: 1 mock per subject per day (resets next day). Study/practice mode not limited here.
+    if (!isStudy && !isProUser(user)) {
+      for (const sid of subjectIds) {
+        const check = await canTakeMock(user, sid);
+        if (!check.allowed) {
+          Alert.alert('Daily mock limit reached', 'Free users can take 1 mock per subject per day. Try another subject or come back tomorrow.');
+          return;
+        }
+      }
+    }
+
+    // Backend supports single exam_id/subject_id. For multiple selections, split into
+    // combos, start a session per combo, and merge questions client-side.
     const combos = [];
     for (const examId of examIds) {
       for (const subjectId of subjectIds) {
@@ -383,19 +342,22 @@ export default function CBTScreen({ route, navigation }) {
 
     setLoading(true);
     try {
-      const base = Math.max(1, Math.floor(studyCount / uniqueCombos.length));
-      let remainder = Math.max(0, studyCount - base * uniqueCombos.length);
+      const totalCount = chosenCount || (isStudy ? 10 : 50); // free-user default: 50 for mock mode
+      const base = Math.max(1, Math.floor(totalCount / uniqueCombos.length));
+      let remainder = Math.max(0, totalCount - base * uniqueCombos.length);
 
       const requests = uniqueCombos.map(async (combo) => {
         const count = base + (remainder > 0 ? 1 : 0);
         if (remainder > 0) remainder -= 1;
         const payload = unwrap(
           await sessionAPI.start({
-            mode: 'practice',
+            mode: isStudy ? 'practice' : 'cbt',
             exam_id: combo.examId,
             subject_id: combo.subjectId,
-            question_count: count,
             ...(year ? { year: Number(year) } : {}),
+            ...(count ? { question_count: count } : {}),
+            ...(!isStudy && !assignmentMode && chosenMinutes ? { duration_minutes: chosenMinutes } : {}),
+            ...(params.assignmentId ? { assignment_id: params.assignmentId } : {}),
           }),
         );
         return payload.session;
@@ -408,9 +370,13 @@ export default function CBTScreen({ route, navigation }) {
 
       if (!sessions.length) {
         const firstErr = settled.find((r) => r.status === 'rejected')?.reason;
-        // keep the server error so QUOTA_EXCEEDED is recognised below
-        if (firstErr?.response) throw firstErr;
-        throw new Error(firstErr?.message || 'No questions are available for this selection yet.');
+        const message = firstErr?.response?.data?.error?.message || firstErr?.message || 'No questions are available for this selection yet.';
+        throw new Error(message);
+      }
+      if (!isStudy && !isProUser(user)) {
+        for (const sid of subjectIds) {
+          await consumeMock(user, sid);
+        }
       }
 
       const qMap = {};
@@ -431,23 +397,22 @@ export default function CBTScreen({ route, navigation }) {
         return true;
       });
 
+      const seconds = isStudy ? null : Math.max(...sessions.map((s) => Number(s.seconds_remaining) || DEFAULT_MOCK_SECONDS));
       beginSession({
         list: deduped,
         id: sessions[0]._id,
         ids: sessions.map((s) => s._id),
         qMap,
-        seconds: null,
-        study: true,
+        seconds,
+        study: isStudy,
       });
     } catch (err) {
       const message = err?.response?.data?.error?.message || err?.message || 'Check your connection.';
-      Alert.alert(isQuotaError(err) ? 'Daily limit reached' : 'Study session unavailable', message);
+      Alert.alert(isStudy ? 'Study session unavailable' : 'Mock unavailable', message);
     } finally {
       setLoading(false);
     }
   };
-
-  const startCBT = () => (isStudy ? startStudy() : startMock());
 
   const selectAnswer = async (question, option) => {
     if (submitting) return;
@@ -475,11 +440,6 @@ export default function CBTScreen({ route, navigation }) {
         }));
       }
     } catch (err) {
-      // Time ran out on the server, which has already submitted it: show the result
-      if (FINISHED_CODES.includes(err?.response?.data?.error?.code)) {
-        submitRef.current();
-        return;
-      }
       // A lost response can make a retry hit the practice answer lock. The answer
       // is already saved, so read the revealed feedback back instead of failing.
       if (studySession && err?.response?.data?.error?.code === 'ANSWER_LOCKED') {
@@ -629,13 +589,11 @@ export default function CBTScreen({ route, navigation }) {
             </TouchableOpacity>
           ) : atLast ? (
             <TouchableOpacity activeOpacity={0.8} style={[styles.navBtn, styles.submitBtn, submitting && styles.buttonDisabled]} onPress={() =>
-              confirmAction({
-                title: 'Submit exam?',
-                message: `You answered ${answeredCount} of ${questions.length} questions${Object.values(flags).filter(Boolean).length ? ` and flagged ${Object.values(flags).filter(Boolean).length} for review` : ''}. You can't change answers after submitting.`,
-                confirmText: 'Submit',
-                onConfirm: finishSession,
-              })
-            } disabled={submitting} testID="submit-mock">
+              Alert.alert('Submit Exam', `You answered ${answeredCount} of ${questions.length} questions. Submit now?`, [
+                { text: 'Keep working', style: 'cancel' },
+                { text: 'Submit', style: 'destructive', onPress: finishSession },
+              ])
+            } disabled={submitting}>
               {submitting ? <ActivityIndicator color={colors.white} /> : <Text style={styles.navBtnText}>Submit</Text>}
             </TouchableOpacity>
           ) : (
@@ -655,21 +613,8 @@ export default function CBTScreen({ route, navigation }) {
       <Text style={styles.setupTitle}>CBT Mock</Text>
       <Text style={styles.setupSub}>Practice in exam conditions or study with instant feedback.</Text>
 
-      {runningMock ? (
-        <View style={styles.runningCard}>
-          <Ionicons name="time-outline" size={20} color={colors.amberStrong} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.runningTitle}>Your {nameOf(runningMock.subject)} mock is still running</Text>
-            <Text style={styles.runningText}>The timer kept going while you were away.</Text>
-          </View>
-          <TouchableOpacity style={styles.runningBtn} onPress={() => openSession(runningMock._id)} activeOpacity={0.85}>
-            <Text style={styles.runningBtnText}>Resume</Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
-
       <View style={styles.modeRow}>
-        <TouchableOpacity style={[styles.modeCard, !isStudy && styles.modeCardActive]} onPress={() => { setMode('exam'); setExamIds(examIds.slice(0, 1)); setSubjectIds([]); }} activeOpacity={0.85}>
+        <TouchableOpacity style={[styles.modeCard, !isStudy && styles.modeCardActive]} onPress={() => setMode('exam')} activeOpacity={0.85}>
           <Ionicons name="stopwatch-outline" size={22} color={!isStudy ? colors.brand : colors.muted} />
           <Text style={[styles.modeTitleCard, !isStudy && styles.modeTitleCardActive]}>Exam mode</Text>
           <Text style={styles.modeDesc}>Timed, submit at the end</Text>
@@ -697,26 +642,15 @@ export default function CBTScreen({ route, navigation }) {
       <View style={styles.chipRow}>
         {subjects.map((subject) => {
           const active = subjectIds.some((id) => String(id) === String(subject._id));
-          const done = freeMocks && mockDone(subject._id);
           return (
-            <TouchableOpacity key={subject._id} disabled={done} style={[styles.chip, active && styles.chipActive, done && styles.chipDone]} onPress={() => toggleSubject(subject._id)}>
-              <Text style={[styles.chipText, active && styles.chipTextActive, done && styles.chipTextDone]}>{subject.name || subject.code}{done ? ' (done today)' : ''}</Text>
+            <TouchableOpacity key={subject._id} style={[styles.chip, active && styles.chipActive]} onPress={() => toggleSubject(subject._id)}>
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>{subject.name || subject.code}</Text>
             </TouchableOpacity>
           );
         })}
       </View>
 
-      {!isStudy && mockExam ? (
-        <View style={styles.infoCard}>
-          <Text style={styles.infoText}>{mockExam.cbt_question_count} questions · {mockExam.cbt_duration_minutes} minutes</Text>
-          {usage?.mocks?.limit != null ? (
-            <Text style={styles.infoText}>Mocks left today: {usage.mocks.remaining} of {usage.mocks.limit} subjects</Text>
-          ) : null}
-          {!isProUser(user) && !assignmentMode ? <Text style={styles.infoHint}>Free plan: 1 mock a day in each subject.</Text> : null}
-        </View>
-      ) : null}
-
-      {isStudy && years.length > 0 ? (
+      {years.length > 0 ? (
         <>
           <Text style={styles.label}>Year (optional)</Text>
           <View style={styles.chipRow}>
@@ -725,6 +659,25 @@ export default function CBTScreen({ route, navigation }) {
               <TouchableOpacity key={y} style={[styles.chip, String(year) === String(y) && styles.chipActive]} onPress={() => setYear(y)}><Text style={[styles.chipText, String(year) === String(y) && styles.chipTextActive]}>{y}</Text></TouchableOpacity>
             ))}
           </View>
+        </>
+      ) : null}
+{customInvalid ? <Text style={styles.errorText}>Enter a valid number of questions.</Text> : null}
+
+      {!isStudy && !assignmentMode ? (
+        <>
+          <Text style={styles.label}>Exam time (minutes)</Text>
+          <View style={styles.chipRow}>
+            {[15, 30, 45, 60].map((m) => {
+              const active = !hasCustomMinutes && (chosenMinutes === m || (chosenMinutes == null && m === defaultMinutes));
+              return (
+                <TouchableOpacity key={m} style={[styles.chip, active && styles.chipActive]} onPress={() => { setCustomMinutes(String(m)); }}>
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{m} min</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <TextInput style={styles.input} placeholder={`Custom minutes (default ${defaultMinutes})`} placeholderTextColor={colors.faint} keyboardType="number-pad" value={customMinutes} onChangeText={(v) => setCustomMinutes(v.replace(/[^\d]/g, ''))} />
+          {minutesInvalid ? <Text style={styles.errorText}>Enter a number between 1 and 300.</Text> : null}
         </>
       ) : null}
 
@@ -751,16 +704,6 @@ const makeStyles = (colors) => StyleSheet.create({
   chipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
   chipText: { color: colors.textBody, fontSize: 13, fontWeight: '500' },
   chipTextActive: { color: colors.primaryDark, fontWeight: '700' },
-  chipDone: { backgroundColor: colors.surfaceAlt, opacity: 0.6 },
-  chipTextDone: { color: colors.muted },
-  infoCard: { marginTop: 16, padding: 14, borderRadius: 14, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.line, gap: 4 },
-  infoText: { color: colors.primaryDark, fontSize: 14, fontWeight: '600' },
-  infoHint: { color: colors.muted, fontSize: 12 },
-  runningCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, backgroundColor: colors.amberSoft, borderWidth: 1, borderColor: colors.amber, marginBottom: 16 },
-  runningTitle: { color: colors.primaryDark, fontSize: 14, fontWeight: '700' },
-  runningText: { color: colors.textBody, fontSize: 12, marginTop: 2 },
-  runningBtn: { backgroundColor: colors.primaryDark, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
-  runningBtnText: { color: colors.white, fontSize: 13, fontWeight: '700' },
   input: { marginTop: 10, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, color: colors.textBody, fontSize: 14 },
   errorText: { color: colors.danger, fontSize: 12, marginTop: 6 },
 

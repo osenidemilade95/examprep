@@ -23,9 +23,7 @@ import { useScreenTheme, useTheme } from '../theme';
 export default function SettingsScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const { mode: themeMode, resolvedMode, setMode: setThemeMode } = useTheme();
-  const { user, confirmLogout } = useContext(AuthContext);
-  const isStudent = user?.role === 'student';
-  const isPro = user?.plan_tier === 'pro';
+  const { user, logout } = useContext(AuthContext);
   const [reminder, setReminder] = useState({ enabled: false, hour: 18, minute: 0 });
 
   useEffect(() => {
@@ -51,7 +49,7 @@ export default function SettingsScreen({ navigation }) {
   };
 
   const updateTime = async (field, text) => {
-    const value = Math.min(field === 'hour' ? 23 : 59, Math.max(0, Number(text) || 0));
+    const value = Math.min(59, Math.max(0, Number(text) || 0));
     const next = { ...reminder, [field]: value };
     setReminder(next);
     if (next.enabled) await scheduleDailyReminder(next.hour, next.minute);
@@ -76,14 +74,8 @@ export default function SettingsScreen({ navigation }) {
         <Text style={styles.sectionTitle}>Account</Text>
         <Text style={styles.value}>{user?.full_name || user?.name || 'Student'}</Text>
         <Text style={styles.rowSub}>{user?.email}</Text>
-        {isStudent ? (
-          <>
-            <Text style={styles.rowSub}>{examNameOf(user)} · {isPro ? 'Pro plan' : 'Free plan'}</Text>
-            <Text style={styles.rowSub}>Subjects: {(user?.selected_subjects || []).map(nameOf).join(', ') || 'not set up yet'}</Text>
-          </>
-        ) : (
-          <Text style={styles.rowSub}>{user?.role === 'admin' ? 'Admin' : 'Teacher'} account</Text>
-        )}
+        <Text style={styles.rowSub}>{examNameOf(user)}</Text>
+        <Text style={styles.rowSub}>Subjects: {(user?.selected_subjects || []).map(nameOf).join(', ') || 'not set up yet'}</Text>
       </View>
 
       <View style={styles.card}>
@@ -107,18 +99,16 @@ export default function SettingsScreen({ navigation }) {
         <Text style={styles.focusHint}>{resolvedMode === 'dark' ? 'Dark theme is active.' : 'Light theme is active.'}</Text>
       </View>
 
-      {isStudent ? (
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Study</Text>
         <Row label="Session history" sublabel="Review every answer you have attempted" onPress={() => navigation.navigate('Review')} />
-        <Row label="Focus mode" sublabel="Hide the tab bar during practice and mocks" onPress={() => navigation.navigate('Focus')} />
+        <Row label="Focus mode" sublabel="Choose who can reach you while you study" onPress={() => navigation.navigate('Focus')} />
         <Row label="Weak topics" sublabel="See topics that need more practice" onPress={() => navigation.navigate('WeakTopics')} />
         <Row label="Bookmarks" sublabel="Saved questions for later" onPress={() => navigation.navigate('Bookmarks')} />
         <Row label="Progress" sublabel="Track your learning progress" onPress={() => navigation.navigate('Progress')} />
         <Row label="Analytics" sublabel="Performance trends and scores" onPress={() => navigation.navigate('Analytics')} />
         <Row label="Syllabus" sublabel="Browse subjects and topics" onPress={() => navigation.navigate('Syllabus')} />
       </View>
-      ) : null}
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Daily reminder</Text>
@@ -143,15 +133,12 @@ export default function SettingsScreen({ navigation }) {
           const token = await registerForPushNotifications();
           Alert.alert(token ? 'Push notifications ready' : 'Local alerts are on', token ? 'You will receive cloud alerts for new assignments.' : 'You will be alerted when you open a class with a new assignment. Cloud push needs an EAS project.');
         }} />
-        {isStudent ? (
-          <>
-            <Row label="Join a class" sublabel="Use a code from your teacher" onPress={() => navigation.navigate('ClassJoin')} />
-            {!isPro ? <Row label="Go Premium" sublabel="Unlock full access" onPress={() => navigation.navigate('Premium')} /> : null}
-          </>
-        ) : null}
+        <Row label="Join a class" sublabel="Use a code from your teacher" onPress={() => navigation.navigate('ClassJoin')} />
+        <Row label="Go Premium" sublabel="Unlock full access" onPress={() => navigation.navigate('Premium')} />
+        <Row label="Report an issue" sublabel="Flag a wrong question or app issue" onPress={() => navigation.navigate('ErrorReport')} />
       </View>
 
-      <TouchableOpacity style={styles.logout} onPress={confirmLogout} activeOpacity={0.85} testID="settings-logout">
+      <TouchableOpacity style={styles.logout} onPress={logout} activeOpacity={0.85}>
         <Text style={styles.logoutText}>Log out</Text>
       </TouchableOpacity>
       <Text style={styles.version}>ExamPrep NG</Text>

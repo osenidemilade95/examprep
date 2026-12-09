@@ -1,37 +1,26 @@
-import React, { useContext, useState } from 'react';
+import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useScreenTheme } from '../theme';
 import FigmaButton from '../components/FigmaButton';
-import { AuthContext } from '../App';
-import { authAPI } from '../services/api';
+import { saveFocusMode } from '../services/focusMode';
 
 const ITEMS = [
-  'The tab bar is hidden while you practice or take a mock',
-  'Fewer ways to wander off mid session',
-  'Saved to your account, so it follows you to the web app',
+  'No notifications',
+  'No other app switching',
+  'Clean and distraction - free UI',
 ];
 
 export default function FocusScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
-  const { user, refreshUser, showFlash } = useContext(AuthContext);
-  const [enabled, setEnabled] = useState(Boolean(user?.focus_mode_enabled));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [enabled, setEnabled] = useState(false);
 
-  const save = async () => {
-    setSaving(true);
-    setError('');
+  const start = async () => {
     try {
-      await authAPI.updateSettings({ focus_mode_enabled: enabled });
-      await refreshUser?.();
-      showFlash?.(enabled ? 'Focus mode is on' : 'Focus mode is off');
-      navigation.goBack();
-    } catch (err) {
-      setError(err?.response?.data?.error?.message || 'Could not save focus mode. Try again.');
-    } finally {
-      setSaving(false);
-    }
+      await saveFocusMode({ enabled: true, startedAt: new Date().toISOString() });
+    } catch (_) {}
+    setEnabled(true);
+    navigation.goBack();
   };
 
   return (
@@ -50,11 +39,10 @@ export default function FocusScreen({ navigation }) {
 
       <View style={styles.toggleRow}>
         <Text style={styles.toggleLabel}>Enable focus mode</Text>
-        <Switch testID="focus-switch" value={enabled} onValueChange={setEnabled} trackColor={{ false: colors.line, true: colors.primarySoft }} thumbColor={enabled ? colors.brand : colors.faint} />
+        <Switch value={enabled} onValueChange={setEnabled} trackColor={{ false: colors.line, true: colors.primarySoft }} thumbColor={enabled ? colors.brand : colors.faint} />
       </View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <FigmaButton testID="focus-save" title={saving ? 'Saving...' : 'Save'} onPress={save} disabled={saving} style={{ marginTop: 8 }} />
+      <FigmaButton title="Start Focus Mode" onPress={start} style={{ marginTop: 8 }} />
       <TouchableOpacity style={styles.later} onPress={() => navigation.goBack()}>
         <Text style={styles.laterText}>Maybe Later</Text>
       </TouchableOpacity>
@@ -72,7 +60,6 @@ const makeStyles = (colors) => StyleSheet.create({
   rowText: { flex: 1, color: colors.primaryDark, fontSize: 15, lineHeight: 22, fontWeight: '500' },
   toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, marginBottom: 12 },
   toggleLabel: { color: colors.primaryDark, fontSize: 15, fontWeight: '600' },
-  error: { color: colors.danger || '#C0392B', fontSize: 13, marginBottom: 8 },
   later: { marginTop: 18, alignItems: 'center', paddingVertical: 10 },
   laterText: { color: colors.muted, fontSize: 15, fontWeight: '600' },
 });

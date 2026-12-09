@@ -2,8 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useScreenTheme } from '../theme';
-import { analyticsAPI, unwrap } from '../services/api';
-import { averageScore, fetchHistory } from '../services/history';
+import { analyticsAPI, sessionAPI, unwrap } from '../services/api';
 import { nameOf } from '../services/ui';
 
 export default function AnalyticsScreen() {
@@ -16,10 +15,11 @@ export default function AnalyticsScreen() {
     let active = true;
     (async () => {
       try {
-        const [m, h] = await Promise.all([analyticsAPI.mastery().catch(() => null), fetchHistory().catch(() => null)]);
+        const [m, h] = await Promise.all([analyticsAPI.mastery().catch(() => null), sessionAPI.history().catch(() => null)]);
         if (!active) return;
         setMastery((m ? unwrap(m) : null) || { subjects: [] });
-        setSessions(h ? h.sessions : []);
+        const hd = h ? unwrap(h) : null;
+        setSessions(Array.isArray(hd) ? hd : hd?.sessions || []);
       } finally { if (active) setLoading(false); }
     })();
     return () => { active = false; };
@@ -27,7 +27,7 @@ export default function AnalyticsScreen() {
 
   const groups = mastery.subjects || [];
   const recent = sessions.slice(0, 5);
-  const avg = averageScore(sessions);
+  const avg = sessions.length ? Math.round(sessions.reduce((a, s) => a + (Number(s.percentage) || 0), 0) / sessions.length) : null;
 
   if (loading) return <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}><ActivityIndicator color={colors.brand} size="large" /></View>;
 

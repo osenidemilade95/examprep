@@ -118,7 +118,7 @@ export default function OnboardingScreen({ navigation }) {
   }
 
   const stepIndex = step === 'exam' ? 1 : step === 'subjects' ? 2 : 3;
-  const stepTotal = 3;
+  const stepTotal = 4;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>

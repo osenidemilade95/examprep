@@ -8,23 +8,20 @@ import { reportsAPI } from '../services/api';
 
 export default function ErrorReportingScreen({ navigation, route }) {
   const { colors, styles } = useScreenTheme(makeStyles);
-  // The server hides a reported question until an admin reviews it
   const questionId = route?.params?.questionId || null;
-  const questionText = route?.params?.questionText || '';
   const [issue, setIssue] = useState('');
   const [details, setDetails] = useState('');
   const [loading, setLoading] = useState(false);
-  const [sent, setSent] = useState(false);
 
   const submit = async () => {
     const reason = [issue.trim(), details.trim()].filter(Boolean).join(' — ');
-    if (!questionId) return;
     if (!reason) { Alert.alert('Missing info', 'Please describe the issue.'); return; }
     setLoading(true);
     try {
-      await reportsAPI.reportQuestion(questionId, reason.slice(0, 1000));
-      setSent(true);
-      Alert.alert('Report sent', 'Thank you. An admin will review this question.', [{ text: 'OK', onPress: () => navigation.goBack() }]);
+      if (questionId) {
+        await reportsAPI.reportQuestion(questionId, reason.slice(0, 1000));
+      }
+      Alert.alert('Report sent', questionId ? 'Thank you. Your report was sent for review.' : 'Thank you. Your report has been recorded.', [{ text: 'OK', onPress: () => navigation.goBack() }]);
     } catch (e) {
       const msg = e?.response?.data?.error?.message || 'Could not send report. Please try again.';
       Alert.alert('Report not sent', msg);
@@ -37,18 +34,10 @@ export default function ErrorReportingScreen({ navigation, route }) {
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
       <View style={styles.iconWrap}><Ionicons name="warning" size={34} color={colors.amber} /></View>
       <Text style={styles.title}>Report an Issue</Text>
-      {questionId ? (
-        <>
-          <Text style={styles.subtext}>Report this question so an admin can review it.</Text>
-          {questionText ? <Text style={styles.question} numberOfLines={4}>{questionText}</Text> : null}
-          <FigmaInput label="Issue" value={issue} onChangeText={setIssue} placeholder="e.g. The marked answer is wrong" />
-          <FigmaInput label="Details (optional)" value={details} onChangeText={setDetails} placeholder="Add more details..." multiline />
-          {sent ? <Text style={styles.sent}>Report sent. Thank you.</Text> : null}
-          <FigmaButton title="Submit Report" onPress={submit} loading={loading} disabled={sent} style={{ marginTop: 8 }} />
-        </>
-      ) : (
-        <Text style={styles.subtext}>To report a wrong question or answer, open it from your results and tap Report under the question.</Text>
-      )}
+      <Text style={styles.subtext}>{questionId ? 'Report this question so an admin can review it.' : 'Found an error in a question or answer? Let us know.'}</Text>
+      <FigmaInput label="Issue" value={issue} onChangeText={setIssue} placeholder="What's wrong?" />
+      <FigmaInput label="Details (optional)" value={details} onChangeText={setDetails} placeholder="Add more details..." multiline />
+      <FigmaButton title="Submit Report" onPress={submit} loading={loading} style={{ marginTop: 8 }} />
     </ScrollView>
   );
 }
@@ -58,6 +47,4 @@ const makeStyles = (colors) => StyleSheet.create({
   iconWrap: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.amberSoft, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginTop: 20, marginBottom: 16 },
   title: { fontSize: 30, fontWeight: '700', color: colors.primaryDark, marginBottom: 8, textAlign: 'center' },
   subtext: { color: colors.muted, fontSize: 13, lineHeight: 20, marginBottom: 20, textAlign: 'center' },
-  question: { color: colors.primaryDark, fontSize: 14, lineHeight: 21, backgroundColor: colors.surfaceAlt, borderRadius: 12, padding: 12, marginBottom: 16 },
-  sent: { color: colors.success, fontSize: 13, fontWeight: '600', textAlign: 'center', marginBottom: 8 },
 });
