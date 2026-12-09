@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { View, Text, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { useScreenTheme } from '../theme';
 import { analyticsAPI, unwrap } from '../services/api';
-import { averageScore, fetchHistory } from '../services/history';
+import { averageScore, fetchHistory, finishedSessions, sessionDateOf } from '../services/history';
+import { Ionicons } from '@expo/vector-icons';
 import { nameOf } from '../services/ui';
 
-export default function AnalyticsScreen() {
+export default function AnalyticsScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const [loading, setLoading] = useState(true);
   const [mastery, setMastery] = useState({ subjects: [] });
@@ -28,6 +28,18 @@ export default function AnalyticsScreen() {
   const groups = mastery.subjects || [];
   const recent = sessions.slice(0, 5);
   const avg = averageScore(sessions);
+  const trendBars = (() => {
+    const done = finishedSessions(sessions);
+    const bars = [];
+    for (let i = 6; i >= 0; i -= 1) {
+      const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0); dayStart.setDate(dayStart.getDate() - i);
+      const dayEnd = dayStart.getTime() + 86400000;
+      const vals = done.filter((s) => { const ts = new Date(sessionDateOf(s)).getTime(); return ts >= dayStart.getTime() && ts < dayEnd; }).map((s) => Number(s.percentage));
+      bars.push(vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null);
+    }
+    return bars;
+  })();
+  const trendAvg = (() => { const scored = trendBars.filter((v) => v != null); return scored.length ? Math.round(scored.reduce((a, b) => a + b, 0) / scored.length) : null; })();
 
   if (loading) return <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}><ActivityIndicator color={colors.brand} size="large" /></View>;
 
@@ -44,6 +56,18 @@ export default function AnalyticsScreen() {
           <Text style={styles.heroMeta}>{sessions.length} total sessions</Text>
         </View>
         <View style={styles.heroIcon}><Ionicons name="stats-chart" size={28} color={colors.white} /></View>
+      </View>
+
+      <View style={styles.trendCard}>
+        <Text style={styles.trendTitle}>Performance trend</Text>
+        <Text style={styles.trendMeta}>Average score, last 7 days: {trendAvg != null ? `${trendAvg}%` : '—'}</Text>
+        <View style={styles.barsRow}>
+          {trendBars.map((v, i) => (
+            <View key={i} style={styles.barWrap}>
+              <View style={[styles.bar, { height: v == null ? 6 : Math.max(8, Math.round((v / 100) * 44)) }]} />
+            </View>
+          ))}
+        </View>
       </View>
 
       <Text style={styles.section}>Recent sessions</Text>
@@ -65,10 +89,19 @@ export default function AnalyticsScreen() {
         const topics = group.topics || [];
         const s = topics.filter((t) => t.status === 'strong').length;
         const pct = topics.length ? Math.round((s / topics.length) * 100) : 0;
+        const weakest = topics.find((x) => x.status === 'weak') || topics.find((x) => x.status === 'developing') || topics[0] || null;
         return (
           <View key={group.subject?._id || nameOf(group.subject)} style={styles.barCard}>
             <View style={styles.rowBetween}><Text style={styles.rowTitle}>{nameOf(group.subject)}</Text><Text style={styles.rowMeta}>{pct}%</Text></View>
             <View style={styles.track}><View style={[styles.fill, { width: `${pct}%` }]} /></View>
+            {weakest ? (
+              <View style={styles.nextRow}>
+                <Text style={styles.rowMeta} numberOfLines={1}>Next: {nameOf(weakest)}</Text>
+                <TouchableOpacity onPress={() => navigation?.navigate('Practice', { subjectId: group.subject?._id || group.subject_id || undefined, topicId: weakest._id || weakest.id || undefined })}>
+                  <Text style={styles.practiceLink}>Practice →</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
           </View>
         );
       })}
@@ -81,6 +114,14 @@ const makeStyles = (colors) => StyleSheet.create({
   eyebrow: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 8 },
   title: { fontSize: 30, fontWeight: '700', color: colors.primaryDark, marginBottom: 4 },
   subtext: { color: colors.muted, fontSize: 13, lineHeight: 20, marginBottom: 16 },
+  trendCard: { backgroundColor: colors.white, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.line, marginBottom: 8 },
+  trendTitle: { color: colors.primaryDark, fontSize: 16, fontWeight: '700' },
+  trendMeta: { color: colors.muted, fontSize: 12, marginTop: 4 },
+  barsRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginTop: 14, height: 48 },
+  barWrap: { flex: 1, justifyContent: 'flex-end', height: 48 },
+  bar: { backgroundColor: colors.primaryMid, borderRadius: 4, width: '100%' },
+  nextRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 },
+  practiceLink: { color: colors.brand, fontSize: 13, fontWeight: '700' },
   hero: { backgroundColor: colors.primaryDark, borderRadius: 20, padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   heroLabel: { color: '#D7E3FF', fontSize: 13, marginBottom: 6 },
   heroValue: { color: colors.white, fontSize: 36, fontWeight: '700' },

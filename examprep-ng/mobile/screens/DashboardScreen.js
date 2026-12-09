@@ -24,6 +24,7 @@ export default function DashboardScreen({ navigation }) {
   const [overall, setOverall] = useState(null);
   const [trend, setTrend] = useState(null);
   const [nextStep, setNextStep] = useState(null);
+  const [subjectStats, setSubjectStats] = useState([]);
   const [examDate, setExamDate] = useState(null);
   const isPro = isProUser(user);
 
@@ -71,6 +72,18 @@ export default function DashboardScreen({ navigation }) {
             }
           }
           setNextStep(step);
+          setSubjectStats(groups.map((g) => {
+            const topics = g.topics || [];
+            const strongN2 = topics.filter((x) => x.status === 'strong').length;
+            const weakest = topics.find((x) => x.status === 'weak') || topics.find((x) => x.status === 'developing') || topics[0] || null;
+            return {
+              subjectId: g.subject?._id || g.subject_id || null,
+              subjectName: nameOf(g.subject),
+              pct: topics.length ? Math.round((strongN2 / topics.length) * 100) : 0,
+              weakestTopicId: weakest ? (weakest._id || weakest.id || null) : null,
+              weakestTopicName: weakest ? nameOf(weakest) : null,
+            };
+          }).filter((s) => s.subjectName).sort((a, b) => a.pct - b.pct).slice(0, 4));
           const done = finishedSessions(history?.sessions || []);
           const bars = [];
           for (let i = 6; i >= 0; i -= 1) {
@@ -224,6 +237,27 @@ export default function DashboardScreen({ navigation }) {
         </View>
       ) : null}
 
+      {subjectStats.length ? (
+        <>
+          <Text style={styles.sectionLabel}>Practice next, by subject</Text>
+          {subjectStats.map((s) => (
+            <View key={s.subjectId || s.subjectName} style={styles.subjectCard}>
+              <View style={styles.subjectRow}>
+                <Text style={styles.subjectName}>{s.subjectName}</Text>
+                <Text style={styles.subjectPct}>{s.pct}%</Text>
+              </View>
+              <View style={styles.track}><View style={[styles.fill, { width: `${s.pct}%` }]} /></View>
+              <View style={styles.subjectMetaRow}>
+                <Text style={styles.streakMeta} numberOfLines={1}>{s.weakestTopicName ? `Next: ${s.weakestTopicName}` : 'Keep practising'}</Text>
+                <TouchableOpacity onPress={() => navigation.navigate('Practice', { subjectId: s.subjectId || undefined, topicId: s.weakestTopicId || undefined })}>
+                  <Text style={styles.subjectPractice}>Practice →</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+        </>
+      ) : null}
+
       <View style={styles.stats}>
         <Stat label="Sessions" value={stats.sessions} icon="time-outline" color={colors.brand} bg={colors.primarySoft} />
         <Stat label="Strong" value={stats.strong} icon="checkmark-circle-outline" color={colors.successDeep} bg={colors.successSoft} />
@@ -299,6 +333,12 @@ const makeStyles = (colors) =>
   nextTitle: { color: colors.primaryDark, fontSize: 17, fontWeight: '700', marginTop: 4 },
   nextBtn: { backgroundColor: colors.brand, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, alignSelf: 'flex-start', marginTop: 12 },
   nextBtnText: { color: colors.white, fontSize: 13, fontWeight: '700' },
+  subjectCard: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14, marginBottom: 10 },
+  subjectRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  subjectName: { color: colors.primaryDark, fontSize: 15, fontWeight: '700' },
+  subjectPct: { color: colors.brand, fontSize: 15, fontWeight: '700' },
+  subjectMetaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 },
+  subjectPractice: { color: colors.brand, fontSize: 13, fontWeight: '700' },
   heroCard: {
       backgroundColor: colors.primaryDark,
       borderRadius: 20,
