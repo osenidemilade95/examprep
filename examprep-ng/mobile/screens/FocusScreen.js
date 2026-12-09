@@ -28,7 +28,7 @@ export default function FocusScreen({ navigation }) {
       showFlash?.(enabled ? 'Focus mode is on' : 'Focus mode is off');
       navigation.goBack();
     } catch (err) {
-      setError(err?.response?.data?.message || 'Could not save focus mode. Try again.');
+      setError(err?.response?.data?.error?.message || 'Could not save focus mode. Try again.');
     } finally {
       setSaving(false);
     }

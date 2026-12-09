@@ -139,8 +139,9 @@ export const teacherAPI = {
   listClasses: () => api.get('/classes'),
   classStudents: (classId, params = {}) => api.get(`/classes/${classId}/students`, { params }),
   createAssignment: (classId, data) => api.post(`/classes/${classId}/assignments`, data),
-  assignments: (classId) => api.get(`/classes/${classId}/assignments`),
-  results: (classId) => api.get(`/classes/${classId}/results`),
+  assignments: (classId, params = {}) => api.get(`/classes/${classId}/assignments`, { params }),
+  results: (classId, params = {}) => api.get(`/classes/${classId}/results`, { params }),
+  exportPath: (classId) => `/classes/${classId}/results/export`,
 };
 
 export const adminAPI = {
