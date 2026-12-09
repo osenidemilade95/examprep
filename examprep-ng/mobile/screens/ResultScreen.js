@@ -10,7 +10,7 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
-import { sessionAPI, unwrap } from '../services/api';
+import { bookmarksAPI, sessionAPI, unwrap } from '../services/api';
 import { optionRows } from '../services/ui';
 
 const CONFETTI_COLORS = ['#0866F5', '#2456D8', '#83B7FF', '#F59E0B', '#43A047', '#031D57'];
@@ -81,6 +81,26 @@ export default function ResultScreen({ route, navigation }) {
   const [result, setResult] = useState(passedResult || null);
   const [questions, setQuestions] = useState(reviewQuestions || passedResult?.items || []);
   const [loading, setLoading] = useState(Boolean(sessionId) || (Array.isArray(sessionIds) && sessionIds.length > 0));
+  const [bookmarked, setBookmarked] = useState({});
+
+  useEffect(() => {
+    bookmarksAPI
+      .list({ limit: 50 })
+      .then((res) => {
+        const rows = Array.isArray(res?.data?.data) ? res.data.data : [];
+        setBookmarked(Object.fromEntries(rows.map((row) => [String(row.question?._id), true])));
+      })
+      .catch(() => {});
+  }, []);
+
+  const toggleBookmark = async (questionId) => {
+    try {
+      const payload = unwrap(await bookmarksAPI.toggle(questionId));
+      setBookmarked((prev) => ({ ...prev, [String(questionId)]: Boolean(payload.bookmarked) }));
+    } catch (_) {
+      // Leave the button as it was so tapping again retries
+    }
+  };
 
   useEffect(() => {
     const ids = Array.isArray(sessionIds) && sessionIds.length ? sessionIds : sessionId ? [sessionId] : [];
@@ -136,6 +156,7 @@ export default function ResultScreen({ route, navigation }) {
       : { icon: '💪', title: 'Keep pushing', text: "Not there yet - review the misses and run it back.", color: colors.amber };
 
   const rows = questions.map((q, i) => ({
+    id: String(q._id || i),
     number: q.number || i + 1,
     stem: q.stem_text || q.question || q.stem || '',
     options: optionRows(q.options),
@@ -174,7 +195,7 @@ export default function ResultScreen({ route, navigation }) {
       )}
       {rows.map((row) => (
         <View
-          key={row.number}
+          key={row.id}
           style={[styles.reviewCard, row.isCorrect ? styles.correctCard : styles.wrongCard]}
         >
           <Text style={styles.qNumber}>
@@ -201,6 +222,14 @@ export default function ResultScreen({ route, navigation }) {
           <Text style={styles.explanation}>
             {row.explanation || 'Explanation not available for this question'}
           </Text>
+          <View style={styles.rowActions}>
+            <TouchableOpacity onPress={() => toggleBookmark(row.id)} activeOpacity={0.8} testID={`bookmark-${row.id}`}>
+              <Text style={styles.rowAction}>{bookmarked[row.id] ? '🔖 Bookmarked' : '🔖 Bookmark'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => navigation.navigate('ErrorReport', { questionId: row.id, questionText: row.stem })} activeOpacity={0.8} testID={`report-${row.id}`}>
+              <Text style={styles.rowAction}>⚠️ Report</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       ))}
 
@@ -250,6 +279,8 @@ const makeStyles = (colors) => StyleSheet.create({
   correctOption: { color: colors.successDeep, fontWeight: '700' },
   wrongOption: { color: colors.danger, fontWeight: '700' },
   answerLine: { color: colors.muted, fontSize: 13, marginTop: 8 },
+  rowActions: { flexDirection: 'row', gap: 18, marginTop: 10 },
+  rowAction: { color: colors.brand, fontSize: 13, fontWeight: '600' },
   explanation: { color: colors.muted, fontSize: 12, fontStyle: 'italic', marginTop: 6, lineHeight: 18 },
   button: { backgroundColor: colors.primaryDark, borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 8, marginBottom: 24 },
   buttonText: { color: colors.white, fontWeight: '700', fontSize: 16 },
