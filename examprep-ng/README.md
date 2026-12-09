@@ -22,9 +22,9 @@ examprep-ng/
 │       ├── services/
 │       └── server.js
 ├── frontend/         # React + Vite + Tailwind
-├── mobile/           # Expo SDK 58 app (student flows)
+├── mobile/           # Expo SDK 58 app (student, teacher and admin flows)
 │   ├── screens/
-│   └── services/     # API, offline packs, notifications, normalisers
+│   └── services/     # API, server usage limits, focus mode, notifications
 ├── product-design-report.html
 └── README.md
 ```
@@ -114,10 +114,25 @@ Responses are wrapped as `{ message?, data: {...} }`.
 
 - **Practice Mode:** untimed questions with instant feedback and explanations
 - **CBT Mock:** server-timed mock with countdown, flag/review, auto-submit, results and answer review
-- **Offline packs:** download selected subjects with answers for offline study and review; results are kept on-device, while real server sessions queue for replay when connectivity returns
+- **Server usage limits:** free-plan quotas are read from the API (`GET /users/me/usage`); Pro accounts (`plan_tier: pro`) are unlimited. Logout revokes the token on the server, and the app warns before idle logout
+- **Focus Mode:** contacts allow-list (Phone/WhatsApp/Telegram sources), priority apps, and native Android Do Not Disturb priority mode; the enabled flag syncs to the account so it follows you across devices
 - **Analytics:** weak/developing/strong topic mastery with recommendations
-- **Teacher classes:** join by code, assignments, completion tracking, new-assignment notifications
+- **Teacher classes:** join by code, assignments (exam/subject/topic/deadline), class results with top performer and CSV export
+- **Admin:** user management (Free/Pro plans, activation), teacher approvals and admin invites, question bank (create/edit, AI explanation drafts, CSV bulk import, review/publish flow), error-report queue, payments overview and analytics
 - **Daily reminders:** local notification at a chosen time
+
+## Development
+
+Branches: `main` (stable), `dev` (integration). Work lands via pull requests into `dev`.
+
+```bash
+cd examprep-ng/mobile
+npm ci
+npm test            # unit tests (auth gate, plan helpers)
+npx expo export --platform web   # smoke-build the app for web
+```
+
+GitHub Actions runs the same tests and web export on every push and pull request.
 
 ## Scoring
 
