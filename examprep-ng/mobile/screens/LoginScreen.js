@@ -15,6 +15,7 @@ export default function LoginScreen({ navigation, route }) {
   const [loading, setLoading] = useState(false);
   const [slowHint, setSlowHint] = useState(false);
   const [notice, setNotice] = useState('');
+  const [needsVerify, setNeedsVerify] = useState(false);
 
   useEffect(() => {
     if (route.params?.notice) setNotice(route.params.notice);
@@ -28,6 +29,7 @@ export default function LoginScreen({ navigation, route }) {
 
   const handleLogin = async () => {
     setNotice('');
+    setNeedsVerify(false);
     if (!email || !password) {
       setNotice('Please enter your email and password.');
       return;
@@ -38,6 +40,11 @@ export default function LoginScreen({ navigation, route }) {
       const data = res?.data?.data || {};
       await login(data.token, data.user);
     } catch (err) {
+      if (err?.response?.data?.error?.code === 'ACCOUNT_NOT_VERIFIED') {
+        setNotice(err.response.data.error.message || 'Please verify your email first.');
+        setNeedsVerify(true);
+        return;
+      }
       const status = err?.response?.status;
       if (status >= 500 || err?.code === 'ECONNABORTED') {
         setNotice('The service is waking up. Please try again in a moment.');
@@ -63,6 +70,11 @@ export default function LoginScreen({ navigation, route }) {
         {notice ? (
           <View style={styles.notice}>
             <Text style={styles.noticeText}>{notice}</Text>
+            {needsVerify ? (
+              <TouchableOpacity onPress={() => navigation.navigate('VerifyEmail', { email: email.trim() })} style={{ marginTop: 10, paddingVertical: 4 }}>
+                <Text style={styles.verifyLink}>Verify your email →</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         ) : null}
 
@@ -116,6 +128,7 @@ const makeStyles = (colors) =>
   hint: { color: colors.muted, fontSize: 12, marginTop: 10, textAlign: 'center', lineHeight: 17 },
     notice: { backgroundColor: colors.dangerSoft, borderLeftWidth: 3, borderLeftColor: colors.danger, padding: 12, borderRadius: 8, marginBottom: 16 },
     noticeText: { color: colors.danger, fontSize: 13, lineHeight: 18 },
+  verifyLink: { color: colors.brand, fontSize: 14, fontWeight: '700' },
     forgotLink: { alignSelf: 'flex-start', marginTop: -2, marginBottom: 28 },
     forgotText: { color: colors.textBody, fontSize: 13 },
     forgotAccent: { color: colors.brand, fontWeight: '600' },

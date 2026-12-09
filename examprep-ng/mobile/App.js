@@ -51,6 +51,7 @@ import AdminQuestionScreen from './screens/AdminQuestionScreen';
 import AdminSettingsScreen from './screens/AdminSettingsScreen';
 import PrivacyPolicyScreen from './screens/PrivacyPolicyScreen';
 import AcceptInviteScreen from './screens/AcceptInviteScreen';
+import VerifyEmailScreen from './screens/VerifyEmailScreen';
 import SimpleInfoScreen from './screens/SimpleInfoScreen';
 import CreateClassScreen from './screens/CreateClassScreen';
 import TeacherLoginScreen from './screens/TeacherLoginScreen';
@@ -492,7 +493,7 @@ function AppShell() {
   if (!user) {
     return (
       <AuthContext.Provider value={authValue}>
-        <NavigationContainer theme={navTheme} linking={{ prefixes: ['examprepng://'], config: { screens: { AcceptInvite: 'accept-invite' } } }}>
+        <NavigationContainer theme={navTheme} linking={{ prefixes: ['examprepng://'], config: { screens: { AcceptInvite: 'accept-invite', VerifyEmail: 'verify-email' } } }}>
           {isOffline ? (
             <NoInternetScreen onRetry={checkNetwork} />
           ) : (
@@ -504,6 +505,7 @@ function AppShell() {
               <Stack.Screen name="Verified" component={VerifiedScreen} />
               <Stack.Screen name="TeacherLogin" component={TeacherLoginScreen} />
               <Stack.Screen name="AcceptInvite" component={AcceptInviteScreen} />
+              <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
             </Stack.Navigator>
           )}
         </NavigationContainer>
