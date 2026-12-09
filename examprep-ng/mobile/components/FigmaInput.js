@@ -18,6 +18,7 @@ export default function FigmaInput({
   inputStyle,
   multiline,
   maxLength,
+  testID,
 }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const [focused, setFocused] = useState(false);
@@ -28,6 +29,7 @@ export default function FigmaInput({
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <View style={[styles.field, focused && styles.fieldFocused, !!error && styles.fieldError]}>
         <TextInput
+          testID={testID}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
