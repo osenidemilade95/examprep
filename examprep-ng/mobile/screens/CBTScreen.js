@@ -12,7 +12,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { AuthContext } from '../App';
 import { catalogAPI, sessionAPI, unwrap, unwrapList } from '../services/api';
-import { confirmAction, examIdOf, idOf, nameOf, optionRows } from '../services/ui';
+import { confirmAction, examIdOf, idOf, nameOf, optionRows, resolveExamId, selectedSubjectIds } from '../services/ui';
 import { fetchUsage, isProUser, isQuotaError, subjectUsage } from '../services/usageLimits';
 import { fetchHistory, findRunningMock } from '../services/history';
 import { applySessionDnd } from '../services/focusDnd';
@@ -48,6 +48,8 @@ export default function CBTScreen({ route, navigation }) {
   );
   const [years, setYears] = useState([]);
   const [year, setYear] = useState(null);
+  const [studyTopics, setStudyTopics] = useState([]);
+  const [studyTopicId, setStudyTopicId] = useState(null);
   const studyCount = 20;
   const [usage, setUsage] = useState(null);
   const [runningMock, setRunningMock] = useState(null);
@@ -87,7 +89,8 @@ export default function CBTScreen({ route, navigation }) {
         setExams(list);
         setExamIds((current) => {
           if (current.length > 0) return current;
-          return idOf(list[0]) ? [idOf(list[0])] : [];
+          const resolved = resolveExamId(list, user);
+          return resolved ? [resolved] : (idOf(list[0]) ? [idOf(list[0])] : []);
         });
       })
       .catch(() => {});
@@ -119,7 +122,13 @@ export default function CBTScreen({ route, navigation }) {
         seen.add(key);
         merged.push(subject);
       });
-      setSubjects(merged);
+      {
+        const reg = selectedSubjectIds(user);
+        const visibleMerged = (!assignmentMode && !params.subjectId && reg.length)
+          ? merged.filter((s) => reg.map(String).includes(String(idOf(s))))
+          : merged;
+        setSubjects(visibleMerged.length ? visibleMerged : merged);
+      }
       setSubjectIds((current) =>
         current.filter((id) => merged.some((s) => String(idOf(s)) === String(id))),
       );
@@ -149,7 +158,21 @@ export default function CBTScreen({ route, navigation }) {
   }, [examIds[0], subjectIds[0]]);
 
 
+  useEffect(() => {
+    setStudyTopicId(null);
+    setStudyTopics([]);
+    if (!isStudy || assignmentMode || subjectIds.length !== 1) return;
+    catalogAPI.topics(subjectIds[0])
+      .then((res) => setStudyTopics(unwrapList(res, 'topics')))
+      .catch(() => setStudyTopics([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStudy, subjectIds.join(','), assignmentMode]);
+
   const mockExam = exams.find((exam) => String(idOf(exam)) === String(examIds[0]));
+  const targetExamId = resolveExamId(exams, user);
+  const visibleExams = assignmentMode || params.examId
+    ? exams
+    : (targetExamId ? exams.filter((e) => String(idOf(e)) === String(targetExamId)) : exams);
 
   // Free plan: subjects that already had today's mock
   const loadUsage = useCallback(() => {
@@ -398,6 +421,7 @@ export default function CBTScreen({ route, navigation }) {
             subject_id: combo.subjectId,
             question_count: count,
             ...(year ? { year: Number(year) } : {}),
+            ...(studyTopicId && uniqueCombos.length === 1 ? { topic_id: studyTopicId } : {}),
           }),
         );
         return payload.session;
@@ -685,7 +709,7 @@ export default function CBTScreen({ route, navigation }) {
 
       <Text style={styles.label}>Exam</Text>
       <View style={styles.chipRow}>
-        {exams.map((exam) => {
+        {visibleExams.map((exam) => {
           const active = examIds.some((id) => String(id) === String(idOf(exam)));
           return (
             <TouchableOpacity key={idOf(exam)} style={[styles.chip, active && styles.chipActive]} onPress={() => toggleExam(idOf(exam))}>
@@ -716,6 +740,19 @@ export default function CBTScreen({ route, navigation }) {
           ) : null}
           {!isProUser(user) && !assignmentMode ? <Text style={styles.infoHint}>Free plan: 1 mock a day in each subject.</Text> : null}
         </View>
+      ) : null}
+
+      {isStudy && subjectIds.length === 1 && studyTopics.length > 0 ? (
+        <>
+          <Text style={styles.label}>Topic (optional)</Text>
+          <View style={styles.chipRow}>
+            <TouchableOpacity style={[styles.chip, !studyTopicId && styles.chipActive]} onPress={() => setStudyTopicId(null)}><Text style={[styles.chipText, !studyTopicId && styles.chipTextActive]}>All topics</Text></TouchableOpacity>
+            {studyTopics.map((tp) => {
+              const active = String(studyTopicId) === String(idOf(tp));
+              return <TouchableOpacity key={idOf(tp)} style={[styles.chip, active && styles.chipActive]} onPress={() => setStudyTopicId(idOf(tp))}><Text style={[styles.chipText, active && styles.chipTextActive]}>{nameOf(tp)}</Text></TouchableOpacity>;
+            })}
+          </View>
+        </>
       ) : null}
 
       {isStudy && years.length > 0 ? (

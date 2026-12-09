@@ -77,13 +77,6 @@ const TABS = [
     iconActive: 'home',
   },
   {
-    name: 'Practice',
-    label: 'Practice',
-    component: PracticeScreen,
-    icon: 'bulb',
-    iconActive: 'bulb',
-  },
-  {
     name: 'CBT',
     label: 'Mock & Study',
     component: CBTScreen,

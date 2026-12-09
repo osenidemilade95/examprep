@@ -129,7 +129,7 @@ export default function DashboardScreen({ navigation }) {
         </View>
         <Text style={styles.heroTitle}>Practice smarter for your exam</Text>
         <Text style={styles.heroSub}>Track progress, practice questions, and improve weak topics.</Text>
-        <TouchableOpacity style={styles.heroBtn} activeOpacity={0.85} onPress={() => navigation.navigate('Practice')}>
+        <TouchableOpacity style={styles.heroBtn} activeOpacity={0.85} onPress={() => navigation.navigate('CBT', { mode: 'study' })}>
           <Text style={styles.heroBtnText}>Start Practice</Text>
           <Ionicons name="arrow-forward" size={18} color={colors.white} />
         </TouchableOpacity>

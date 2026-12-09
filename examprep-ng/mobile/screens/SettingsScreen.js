@@ -77,8 +77,8 @@ export default function SettingsScreen({ navigation }) {
     if (next.enabled) await scheduleDailyReminder(next.hour, next.minute);
   };
 
-  const Row = ({ label, sublabel, onPress }) => (
-    <TouchableOpacity style={styles.row} onPress={onPress} activeOpacity={0.8}>
+  const Row = ({ label, sublabel, onPress, first }) => (
+    <TouchableOpacity style={[styles.row, first && styles.rowFirst]} onPress={onPress} activeOpacity={0.8} accessibilityRole="button">
       <View style={{ flex: 1 }}>
         <Text style={styles.rowLabel}>{label}</Text>
         {sublabel ? <Text style={styles.rowSub}>{sublabel}</Text> : null}
@@ -89,7 +89,6 @@ export default function SettingsScreen({ navigation }) {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
-      <Text style={styles.eyebrow}>SETTINGS</Text>
       <Text style={styles.title}>Settings</Text>
 
       <View style={styles.card}>
@@ -132,7 +131,7 @@ export default function SettingsScreen({ navigation }) {
       {isStudent ? (
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Study</Text>
-        <Row label="Session history" sublabel="Review every answer you have attempted" onPress={() => navigation.navigate('Review')} />
+        <Row first label="Session history" sublabel="Review every answer you have attempted" onPress={() => navigation.navigate('Review')} />
         <Row label="Focus mode" sublabel="Hide the tab bar during practice and mocks" onPress={() => navigation.navigate('Focus')} />
         <Row label="Weak topics" sublabel="See topics that need more practice" onPress={() => navigation.navigate('WeakTopics')} />
         <Row label="Bookmarks" sublabel="Saved questions for later" onPress={() => navigation.navigate('Bookmarks')} />
@@ -172,7 +171,7 @@ export default function SettingsScreen({ navigation }) {
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Notifications</Text>
-        <Row label="Assignment alerts" sublabel="Local alerts work now; cloud push needs EAS" onPress={async () => {
+        <Row first label="Assignment alerts" sublabel="Local alerts work now; cloud push needs EAS" onPress={async () => {
           const token = await registerForPushNotifications();
           Alert.alert(token ? 'Push notifications ready' : 'Local alerts are on', token ? 'You will receive cloud alerts for new assignments.' : 'You will be alerted when you open a class with a new assignment. Cloud push needs an EAS project.');
         }} />
@@ -193,13 +192,14 @@ export default function SettingsScreen({ navigation }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white, padding: 16 },
+  container: { flex: 1, backgroundColor: colors.white, padding: 20 },
   eyebrow: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 8 },
-  title: { fontSize: 30, fontWeight: '700', color: colors.primaryDark, marginBottom: 16 },
-  card: { backgroundColor: colors.white, borderRadius: 16, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: colors.line },
-  sectionTitle: { color: colors.primaryDark, fontWeight: '700', fontSize: 16, marginBottom: 10 },
-  value: { color: colors.primaryDark, fontSize: 18, fontWeight: '700', marginBottom: 4 },
+  title: { fontSize: 32, lineHeight: 40, fontWeight: '700', color: colors.primaryDark, marginBottom: 18 },
+  card: { backgroundColor: colors.white, borderRadius: 16, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: colors.line },
+  sectionTitle: { color: colors.primaryDark, fontWeight: '700', fontSize: 17, marginBottom: 12 },
+  value: { color: colors.primaryDark, fontSize: 19, fontWeight: '700', marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.line },
+  rowFirst: { borderTopWidth: 0, paddingTop: 2 },
   rowLabel: { color: colors.textBody, fontSize: 14, fontWeight: '600' },
   rowSub: { color: colors.muted, fontSize: 12, marginTop: 3, lineHeight: 18 },
   switchRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
@@ -214,7 +214,7 @@ const makeStyles = (colors) => StyleSheet.create({
   examDateBtn: { backgroundColor: colors.brand, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
   examDateBtnText: { color: colors.white, fontSize: 13, fontWeight: '700' },
   colon: { color: colors.primaryDark, fontWeight: 'bold' },
-  logout: { backgroundColor: colors.white, borderRadius: 12, padding: 14, alignItems: 'center', marginTop: 8, borderWidth: 1, borderColor: '#F2CACA' },
+  logout: { backgroundColor: colors.dangerSoft, borderRadius: 12, padding: 14, alignItems: 'center', marginTop: 8 },
   logoutText: { color: colors.danger, fontWeight: '700', fontSize: 16 },
   version: { color: colors.faint, textAlign: 'center', marginTop: 16, marginBottom: 24, fontSize: 11 },
 });

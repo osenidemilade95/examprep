@@ -15,7 +15,7 @@ import { useScreenTheme } from '../theme';
 import { AuthContext } from '../App';
 import { catalogAPI, sessionAPI, unwrap, unwrapList } from '../services/api';
 import { applySessionDnd } from '../services/focusDnd';
-import { confirmAction, examIdOf, idOf, nameOf, optionRows } from '../services/ui';
+import { confirmAction, examIdOf, idOf, nameOf, optionRows, resolveExamId, selectedSubjectIds } from '../services/ui';
 import { fetchUsage, isProUser, isQuotaError, subjectUsage } from '../services/usageLimits';
 
 const COUNT_CHOICES = [10, 20, 30, 50];
@@ -70,7 +70,10 @@ export default function PracticeScreen({ route, navigation }) {
     catalogAPI.exams().then((res) => {
       const list = unwrapList(res, 'exams');
       setExams(list);
-      setExamId((current) => current || idOf(list[0]) || null);
+      setExamId((current) => {
+        if (current && list.some((e) => String(idOf(e)) === String(current))) return current;
+        return resolveExamId(list, user) || idOf(list[0]) || current;
+      });
     }).catch(() => {});
   }, []);
 
@@ -78,10 +81,14 @@ export default function PracticeScreen({ route, navigation }) {
     if (!examId) return;
     catalogAPI.subjects(examId).then((res) => {
       const list = unwrapList(res, 'subjects');
-      setSubjects(list);
+      const reg = selectedSubjectIds(user);
+      const visibleList = (!assignmentMode && !params.subjectId && reg.length)
+        ? list.filter((s) => reg.map(String).includes(String(idOf(s))))
+        : list;
+      setSubjects(visibleList.length ? visibleList : list);
       if (!assignmentMode && !params.subjectId) {
-        const english = list.find((s) => String(s.name || s.code || '').toLowerCase().includes('english'));
-        if (english) setSubjectId((cur) => cur || english._id);
+        const english = (visibleList.length ? visibleList : list).find((s) => String(s.name || s.code || '').toLowerCase().includes('english'));
+        if (english) setSubjectId((cur) => cur || idOf(english));
       }
     }).catch(() => setSubjects([]));
   }, [examId]);
@@ -223,6 +230,11 @@ export default function PracticeScreen({ route, navigation }) {
   const pickedSubjectName = params.subjectName || nameOf(subjects.find((item) => String(idOf(item)) === String(subjectId)) || 'Subject');
   const pickedTopicName = params.topicName || nameOf(topics.find((item) => String(idOf(item)) === String(topicId)) || 'Topic');
 
+  const targetExamId = resolveExamId(exams, user);
+  const visibleExams = assignmentMode || params.examId
+    ? exams
+    : (targetExamId ? exams.filter((e) => String(idOf(e)) === String(targetExamId)) : exams);
+
   if (questions.length > 0) {
     const q = questions[currentQ];
     const progress = ((currentQ + 1) / questions.length) * 100;
@@ -298,7 +310,7 @@ export default function PracticeScreen({ route, navigation }) {
         <>
           <Text style={styles.label}>Exam</Text>
           <View style={styles.chipRow}>
-            {exams.map((exam) => {
+            {visibleExams.map((exam) => {
               const active = String(examId) === String(idOf(exam));
               return (
                 <TouchableOpacity key={idOf(exam)} style={[styles.chip, active && styles.chipActive]} onPress={() => { setExamId(idOf(exam)); setSubjectId(null); setTopicId(null); }}>
