@@ -215,8 +215,14 @@ export default function AdminListScreen({ route, navigation }) {
             {type === 'reports' || type === 'activity' ? (
               <>
                 <Text style={styles.cardMeta} numberOfLines={3}>{item.reason || item.question?.stem_text || ''}</Text>
+                {(() => {
+                  const rName = item.reporter?.full_name || item.reporter?.name || item.reported_by?.full_name || item.reported_by?.name || item.student?.full_name || item.user?.full_name || item.full_name;
+                  const rEmail = item.reporter?.email || item.reporter_email || item.reported_by?.email || item.reported_by_email || item.student_email || item.student?.email || item.user?.email || item.email;
+                  if (!rName && !rEmail) return null;
+                  return <Text style={styles.cardMeta}>Reported by {rName || 'Student'}{rEmail ? ` · ${rEmail}` : ''}</Text>;
+                })()}
                 <Text style={styles.cardMeta}>
-                  {[item.reporter?.full_name || item.reporter?.email || item.reported_by?.full_name || item.reported_by?.email || item.student?.full_name, item.question?.correct_option ? `Correct: ${item.question.correct_option}` : null, item.resolution].filter(Boolean).join('  ·  ')}
+                  {[item.question?.correct_option ? `Correct: ${item.question.correct_option}` : null, item.resolution ? `Resolution: ${item.resolution}` : null].filter(Boolean).join('  ·  ')}
                 </Text>
                 {item.question?.explanation_text ? <Text style={styles.cardMeta} numberOfLines={2}>Explanation: {item.question.explanation_text}</Text> : null}
               </>
@@ -224,7 +230,7 @@ export default function AdminListScreen({ route, navigation }) {
             <View style={styles.btnRow}>
               {type === 'teachers' && statusOf(item) !== 'approved' ? <Btn label={busy ? '…' : 'Approve'} disabled={busy} onPress={() => decideTeacher(item, 'approved')} /> : null}
               {type === 'teachers' && statusOf(item) !== 'rejected' ? <Btn label={busy ? '…' : 'Reject'} disabled={busy} danger onPress={() => decideTeacher(item, 'rejected')} /> : null}
-              {type === 'reports' ? <>
+              {type === 'reports' && (item.status || rStatus) === 'open' ? <>
                 {item.question?._id ? <Btn label="Fix question" disabled={busy} onPress={() => navigation?.navigate('AdminQuestion', { question: item.question })} /> : null}
                 <Btn label={busy ? '…' : 'Resolve'} disabled={busy} onPress={() => closeReport(item, 'resolve')} />
                 <Btn label={busy ? '…' : 'Reject'} disabled={busy} danger onPress={() => closeReport(item, 'reject')} />
