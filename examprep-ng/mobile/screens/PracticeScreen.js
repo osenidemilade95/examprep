@@ -221,7 +221,7 @@ export default function PracticeScreen({ route, navigation }) {
   };
 
   const pickedSubjectName = params.subjectName || nameOf(subjects.find((item) => String(idOf(item)) === String(subjectId)) || 'Subject');
-  const pickedTopicName = params.topicName || nameOf(topics.find((item) => String(item._id) === String(topicId)) || 'Topic');
+  const pickedTopicName = params.topicName || nameOf(topics.find((item) => String(idOf(item)) === String(topicId)) || 'Topic');
 
   if (questions.length > 0) {
     const q = questions[currentQ];
@@ -311,9 +311,9 @@ export default function PracticeScreen({ route, navigation }) {
           <Text style={styles.label}>Subject</Text>
           <View style={styles.chipRow}>
             {subjects.map((subject) => {
-              const active = String(subjectId) === String(subject._id);
+              const active = String(subjectId) === String(idOf(subject));
               return (
-                <TouchableOpacity key={subject._id} style={[styles.chip, active && styles.chipActive]} onPress={() => { setSubjectId(subject._id); setTopicId(null); }}>
+                <TouchableOpacity key={idOf(subject)} style={[styles.chip, active && styles.chipActive]} onPress={() => { setSubjectId(idOf(subject)); setTopicId(null); }}>
                   <Text style={[styles.chipText, active && styles.chipTextActive]}>{subject.name || subject.code}</Text>
                 </TouchableOpacity>
               );
@@ -327,8 +327,8 @@ export default function PracticeScreen({ route, navigation }) {
                 <TouchableOpacity style={[styles.chip, !topicId && !weakTopics && styles.chipActive]} onPress={() => { setTopicId(null); setWeakTopics(false); }}><Text style={[styles.chipText, !topicId && !weakTopics && styles.chipTextActive]}>All topics</Text></TouchableOpacity>
                 <TouchableOpacity style={[styles.chip, weakTopics && styles.chipActive]} onPress={() => { setTopicId(null); setWeakTopics(true); }}><Text style={[styles.chipText, weakTopics && styles.chipTextActive]}>My weak topics</Text></TouchableOpacity>
                 {topics.map((topic) => {
-                  const active = !weakTopics && String(topicId) === String(topic._id);
-                  return <TouchableOpacity key={topic._id} style={[styles.chip, active && styles.chipActive]} onPress={() => { setTopicId(topic._id); setWeakTopics(false); }}><Text style={[styles.chipText, active && styles.chipTextActive]}>{topic.name}</Text></TouchableOpacity>;
+                  const active = !weakTopics && String(topicId) === String(idOf(topic));
+                  return <TouchableOpacity key={idOf(topic)} style={[styles.chip, active && styles.chipActive]} onPress={() => { setTopicId(idOf(topic)); setWeakTopics(false); }}><Text style={[styles.chipText, active && styles.chipTextActive]}>{topic.name}</Text></TouchableOpacity>;
                 })}
               </ScrollView>
             </>

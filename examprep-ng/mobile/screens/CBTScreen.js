@@ -698,10 +698,10 @@ export default function CBTScreen({ route, navigation }) {
       <Text style={styles.label}>Subject</Text>
       <View style={styles.chipRow}>
         {subjects.map((subject) => {
-          const active = subjectIds.some((id) => String(id) === String(subject._id));
-          const done = freeMocks && mockDone(subject._id);
+          const active = subjectIds.some((id) => String(id) === String(idOf(subject)));
+          const done = freeMocks && mockDone(idOf(subject));
           return (
-            <TouchableOpacity key={subject._id} disabled={done} style={[styles.chip, active && styles.chipActive, done && styles.chipDone]} onPress={() => toggleSubject(subject._id)}>
+            <TouchableOpacity key={idOf(subject)} disabled={done} style={[styles.chip, active && styles.chipActive, done && styles.chipDone]} onPress={() => toggleSubject(idOf(subject))}>
               <Text style={[styles.chipText, active && styles.chipTextActive, done && styles.chipTextDone]}>{subject.name || subject.code}{done ? ' (done today)' : ''}</Text>
             </TouchableOpacity>
           );
