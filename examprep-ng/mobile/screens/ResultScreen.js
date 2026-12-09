@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { bookmarksAPI, sessionAPI, unwrap } from '../services/api';
 import { optionRows, idOf } from '../services/ui';
+import { APP_DOWNLOAD_LINK, resultDeepLink } from '../services/links';
 
 const CONFETTI_COLORS = ['#0866F5', '#2456D8', '#83B7FF', '#F59E0B', '#43A047', '#031D57'];
 
@@ -207,7 +208,7 @@ export default function ResultScreen({ route, navigation }) {
         activeOpacity={0.85}
         onPress={() =>
           Share.share({
-            message: `I scored ${correct}/${total}${percentage != null ? ` (${percentage}%)` : ''} on ExamPrep NG! ${passed ? 'Practice is paying off.' : 'Reviewing my mistakes and going again.'}`,
+            message: `I scored ${correct}/${total}${percentage != null ? ` (${percentage}%)` : ''} on ExamPrep NG! ${passed ? 'Practice is paying off.' : 'Reviewing my mistakes and going again.'}\nSee my result in the app: ${resultDeepLink(sessionId || sessionIds?.[0])}\nDownload ExamPrep NG and start practicing: ${APP_DOWNLOAD_LINK}`,
           }).catch(() => {})
         }
       >

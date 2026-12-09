@@ -616,7 +616,7 @@ function AppShell() {
             </View>
           ) : null}
           <View style={styles.navigatorHost}>
-            <NavigationContainer theme={navTheme} linking={{ prefixes: ['examprepng://'], config: { screens: { AcceptInvite: 'accept-invite', VerifyEmail: 'verify-email' } } }}>
+            <NavigationContainer theme={navTheme} linking={{ prefixes: ['examprepng://'], config: { screens: { AcceptInvite: 'accept-invite', VerifyEmail: 'verify-email', Result: 'result/:sessionId' } } }}>
               <Stack.Navigator
                 initialRouteName={needsOnboarding ? 'Onboarding' : 'Main'}
                 screenOptions={{ headerShown: false }}

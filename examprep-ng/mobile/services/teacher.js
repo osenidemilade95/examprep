@@ -2,6 +2,7 @@ import { Platform, Share } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { File, Paths } from 'expo-file-system';
 import { API_URL, teacherAPI } from './api';
+import { APP_DOWNLOAD_LINK } from './links';
 
 export const serverMessage = (err, fallback) => err?.response?.data?.error?.message || fallback;
 
@@ -17,7 +18,9 @@ export const formatDateTime = (value) => {
 };
 
 export const shareJoinCode = (cls) =>
-  Share.share({ message: `Join my class "${cls.name}" on ExamPrep NG with the code ${cls.join_code}` }).catch(() => {});
+  Share.share({
+    message: `Join my class "${cls.name}" on ExamPrep NG with the code ${cls.join_code}.\nDownload ExamPrep NG and start practicing: ${APP_DOWNLOAD_LINK}`,
+  }).catch(() => {});
 
 // The export needs the login token, so a plain link would not work
 export async function downloadResultsCsv(cls) {
