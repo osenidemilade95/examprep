@@ -70,7 +70,7 @@ export default function PracticeScreen({ route, navigation }) {
     catalogAPI.exams().then((res) => {
       const list = unwrapList(res, 'exams');
       setExams(list);
-      setExamId((current) => current || list[0]?._id || null);
+      setExamId((current) => current || idOf(list[0]) || null);
     }).catch(() => {});
   }, []);
 
@@ -299,9 +299,9 @@ export default function PracticeScreen({ route, navigation }) {
           <Text style={styles.label}>Exam</Text>
           <View style={styles.chipRow}>
             {exams.map((exam) => {
-              const active = String(examId) === String(exam._id);
+              const active = String(examId) === String(idOf(exam));
               return (
-                <TouchableOpacity key={exam._id} style={[styles.chip, active && styles.chipActive]} onPress={() => { setExamId(exam._id); setSubjectId(null); setTopicId(null); }}>
+                <TouchableOpacity key={idOf(exam)} style={[styles.chip, active && styles.chipActive]} onPress={() => { setExamId(idOf(exam)); setSubjectId(null); setTopicId(null); }}>
                   <Text style={[styles.chipText, active && styles.chipTextActive]}>{exam.name || exam.code}</Text>
                 </TouchableOpacity>
               );

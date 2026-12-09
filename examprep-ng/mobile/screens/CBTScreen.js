@@ -87,7 +87,7 @@ export default function CBTScreen({ route, navigation }) {
         setExams(list);
         setExamIds((current) => {
           if (current.length > 0) return current;
-          return list[0]?._id ? [list[0]._id] : [];
+          return idOf(list[0]) ? [idOf(list[0])] : [];
         });
       })
       .catch(() => {});
@@ -149,7 +149,7 @@ export default function CBTScreen({ route, navigation }) {
   }, [examIds[0], subjectIds[0]]);
 
 
-  const mockExam = exams.find((exam) => String(exam._id) === String(examIds[0]));
+  const mockExam = exams.find((exam) => String(idOf(exam)) === String(examIds[0]));
 
   // Free plan: subjects that already had today's mock
   const loadUsage = useCallback(() => {
@@ -686,9 +686,9 @@ export default function CBTScreen({ route, navigation }) {
       <Text style={styles.label}>Exam</Text>
       <View style={styles.chipRow}>
         {exams.map((exam) => {
-          const active = examIds.some((id) => String(id) === String(exam._id));
+          const active = examIds.some((id) => String(id) === String(idOf(exam)));
           return (
-            <TouchableOpacity key={exam._id} style={[styles.chip, active && styles.chipActive]} onPress={() => toggleExam(exam._id)}>
+            <TouchableOpacity key={idOf(exam)} style={[styles.chip, active && styles.chipActive]} onPress={() => toggleExam(idOf(exam))}>
               <Text style={[styles.chipText, active && styles.chipTextActive]}>{exam.name || exam.code}</Text>
             </TouchableOpacity>
           );

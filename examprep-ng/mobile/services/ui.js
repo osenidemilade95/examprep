@@ -11,7 +11,7 @@ export const optionRows = (options) => {
   return Object.entries(options).map(([label, text]) => ({ label, text }));
 };
 
-export const idOf = (value) => (typeof value === 'string' ? value : value?._id);
+export const idOf = (value) => (typeof value === 'string' ? value : value?._id || value?.id);
 export const nameOf = (value) =>
   typeof value === 'string' ? value : value?.name || value?.code || 'Subject';
 

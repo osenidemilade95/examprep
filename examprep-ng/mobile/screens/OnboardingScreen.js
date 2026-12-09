@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Image,
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,6 +15,16 @@ import { authAPI, catalogAPI, unwrap, unwrapList } from '../services/api';
 import { needsStudentOnboarding } from '../services/authGate';
 import FigmaButton from '../components/FigmaButton';
 import BrandMark from '../components/BrandMark';
+import { idOf } from '../services/ui';
+
+const JAMB_LOGO = require('../assets/jamb-logo.png');
+const WAEC_LOGO = require('../assets/waec-logo.png');
+const logoForExam = (exam) => {
+  const text = `${exam?.name || ''} ${exam?.code || ''}`.toLowerCase();
+  if (text.includes('waec')) return WAEC_LOGO;
+  if (text.includes('jamb')) return JAMB_LOGO;
+  return null;
+};
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const err = (e, fallback) => e?.response?.data?.error?.message || fallback;
@@ -69,7 +80,7 @@ export default function OnboardingScreen({ navigation, route }) {
     setMessage('');
     setSelectedSubjects((prev) => {
       if (prev.includes(id)) return prev.filter((item) => item !== id);
-      const examNow = exams.find((e) => e._id === examId);
+      const examNow = exams.find((e) => String(idOf(e)) === String(examId));
       const jambNow = /jamb/i.test(`${examNow?.name || ''} ${examNow?.code || ''}`);
       const maxNow = jambNow ? 4 : 6;
       if (prev.length >= maxNow) {
@@ -81,7 +92,7 @@ export default function OnboardingScreen({ navigation, route }) {
   };
 
   const submit = async () => {
-    const examNow = exams.find((e) => e._id === examId);
+    const examNow = exams.find((e) => String(idOf(e)) === String(examId));
     const jambNow = /jamb/i.test(`${examNow?.name || ''} ${examNow?.code || ''}`);
     if (!examId || selectedSubjects.length < 4 || (jambNow && selectedSubjects.length !== 4)) {
       setMessage(jambNow ? 'Choose exactly 4 subjects for JAMB.' : 'Choose an exam and between 4 and 6 subjects.');
@@ -127,8 +138,8 @@ export default function OnboardingScreen({ navigation, route }) {
         <Text style={styles.subtitle}>Your learning journey starts here. Let's help you prepare confidently for your examinations.</Text>
         <View style={styles.profileCard}>
           <Text style={styles.profileTitle}>Your learning profile</Text>
-          <Text style={styles.profileLine}>Examinations   {exams.find((e)=>e._id===examId)?.name || exams.find((e)=>e._id===examId)?.code || 'Selected exam'}</Text>
-          <Text style={styles.profileLine}>Subjects             {subjects.filter((s)=>selectedSubjects.includes(s._id)).map((s)=>s.name).slice(0,3).join(', ') || 'Selected subjects'}</Text>
+          <Text style={styles.profileLine}>Examinations   {exams.find((e)=>String(idOf(e))===String(examId))?.name || exams.find((e)=>String(idOf(e))===String(examId))?.code || 'Selected exam'}</Text>
+          <Text style={styles.profileLine}>Subjects             {subjects.filter((s)=>selectedSubjects.includes(idOf(s))).map((s)=>s.name).slice(0,3).join(', ') || 'Selected subjects'}</Text>
           <Text style={styles.profileLine}>Study goals      {goal || 'Set your goal'}</Text>
         </View>
         <FigmaButton title="Continue" onPress={() => navigation.replace('Main')} style={{ width: '100%', marginTop: 24 }} />
@@ -136,7 +147,7 @@ export default function OnboardingScreen({ navigation, route }) {
     );
   }
 
-  const selectedExam = exams.find((e) => e._id === examId);
+  const selectedExam = exams.find((e) => String(idOf(e)) === String(examId));
   const isJamb = /jamb/i.test(`${selectedExam?.name || ''} ${selectedExam?.code || ''}`);
   const maxSubjects = isJamb ? 4 : 6;
 
@@ -164,10 +175,12 @@ export default function OnboardingScreen({ navigation, route }) {
         <>
           <View style={styles.row}>
             {exams.map((exam) => {
-              const active = examId === exam._id;
+              const active = String(examId) === String(idOf(exam));
+              const logo = logoForExam(exam);
               return (
-                <TouchableOpacity key={exam._id} style={[styles.examCard, active && styles.examCardActive]} onPress={() => chooseExam(exam._id)} activeOpacity={0.85}>
+                <TouchableOpacity key={idOf(exam)} style={[styles.examCard, active && styles.examCardActive]} onPress={() => chooseExam(idOf(exam))} activeOpacity={0.85}>
                   <View style={[styles.radio, active && styles.radioActive]}>{active ? <View style={styles.radioDot} /> : null}</View>
+                  {logo ? <Image source={logo} style={styles.examLogo} resizeMode="contain" /> : null}
                   <Text style={[styles.examText, active && styles.examTextActive]}>{exam.name || exam.code}</Text>
                 </TouchableOpacity>
               );
@@ -187,9 +200,9 @@ export default function OnboardingScreen({ navigation, route }) {
         <>
           <View style={styles.row}>
             {subjects.map((subject) => {
-              const active = selectedSubjects.includes(subject._id);
+              const active = selectedSubjects.includes(idOf(subject));
               return (
-                <TouchableOpacity key={subject._id} style={[styles.subjectChip, active && styles.subjectChipActive]} onPress={() => toggleSubject(subject._id)} activeOpacity={0.85}>
+                <TouchableOpacity key={idOf(subject)} style={[styles.subjectChip, active && styles.subjectChipActive]} onPress={() => toggleSubject(idOf(subject))} activeOpacity={0.85}>
                   <Text style={[styles.subjectText, active && styles.subjectTextActive]}>{subject.name}</Text>
                   {active ? <Ionicons name="checkmark-circle" size={16} color={colors.brand} style={{ marginLeft: 6 }} /> : null}
                 </TouchableOpacity>
@@ -253,6 +266,7 @@ const makeStyles = (colors) =>
     label: { color: colors.primaryDark, fontSize: 16, fontWeight: '700', marginTop: 16, marginBottom: 12 },
     row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     examCard: { minWidth: '47%', flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+    examLogo: { width: 44, height: 44, marginRight: 10 },
     examCardActive: { borderColor: colors.brand, backgroundColor: colors.primarySoft },
     radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.line, marginRight: 10, alignItems: 'center', justifyContent: 'center' },
     radioActive: { borderColor: colors.brand },
