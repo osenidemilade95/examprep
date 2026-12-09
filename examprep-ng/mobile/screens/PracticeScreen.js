@@ -14,16 +14,19 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useScreenTheme } from '../theme';
 import { AuthContext } from '../App';
 import { catalogAPI, sessionAPI, unwrap, unwrapList } from '../services/api';
-import { examIdOf, idOf, nameOf, optionRows } from '../services/ui';
-import { getPracticeRemaining, consumePractice, isProUser } from '../services/usageLimits';
+import { confirmAction, examIdOf, idOf, nameOf, optionRows } from '../services/ui';
+import { fetchUsage, isProUser, isQuotaError, subjectUsage } from '../services/usageLimits';
+
+const COUNT_CHOICES = [10, 20, 30, 50];
+const FINISHED_CODES = ['SESSION_EXPIRED', 'SESSION_FINISHED'];
 import FigmaButton from '../components/FigmaButton';
 
 export default function PracticeScreen({ route, navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
-  const { user } = useContext(AuthContext);
+  const { user, setSessionActive } = useContext(AuthContext);
   const params = route.params || {};
   const initialTopicId = params.topicId || null;
-  const lockedSelection = Boolean(params.subjectId && params.topicId);
+  const lockedSelection = Boolean(params.subjectId && params.topicId) || Boolean(params.assignmentId);
 
   const [exams, setExams] = useState([]);
   const [subjects, setSubjects] = useState([]);
@@ -33,8 +36,16 @@ export default function PracticeScreen({ route, navigation }) {
   const [topics, setTopics] = useState([]);
   const [years, setYears] = useState([]);
   const [year, setYear] = useState(null);
-  const questionCount = 50; // free-user default: 50 per subject
+  const [questionCount, setQuestionCount] = useState(params.questionCount || 10);
+  const [weakTopics, setWeakTopics] = useState(Boolean(params.weakTopics));
+  const [todayLeft, setTodayLeft] = useState(null);
   const [questions, setQuestions] = useState([]);
+
+  // Tells App.js to hide the tab bar in Focus Mode
+  useEffect(() => {
+    setSessionActive?.(questions.length > 0);
+  }, [questions.length, setSessionActive]);
+  useEffect(() => () => setSessionActive?.(false), [setSessionActive]);
   const [sessionId, setSessionId] = useState(null);
   const [currentQ, setCurrentQ] = useState(0);
   const [answers, setAnswers] = useState({});
@@ -42,8 +53,16 @@ export default function PracticeScreen({ route, navigation }) {
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(false);
 
-  const inSessionRef = useRef(false);
   const returningFromResult = useRef(false);
+  const assignmentMode = Boolean(params.assignmentId);
+
+  const loadTodayLeft = useCallback(() => {
+    if (isProUser(user) || !examId || !subjectId) { setTodayLeft(null); return; }
+    fetchUsage(examId)
+      .then((usage) => setTodayLeft(subjectUsage(usage, subjectId)?.remaining ?? null))
+      .catch(() => setTodayLeft(null));
+  }, [user, examId, subjectId]);
+  useEffect(() => { loadTodayLeft(); }, [loadTodayLeft]);
 
   useEffect(() => {
     catalogAPI.exams().then((res) => {
@@ -78,38 +97,73 @@ export default function PracticeScreen({ route, navigation }) {
     return () => { active = false; };
   }, [examId, subjectId]);
 
-  const begin = ({ list, id }) => { setQuestions(list); setSessionId(id); setCurrentQ(0); setAnswers({}); setFeedback(null); };
+  const begin = ({ list, id }) => {
+    const saved = list.filter((q) => q.selected_option);
+    const firstOpen = list.findIndex((q) => !q.selected_option);
+    const at = firstOpen >= 0 ? firstOpen : list.length - 1;
+    const current = list[at];
+    setQuestions(list);
+    setSessionId(id);
+    setCurrentQ(at);
+    setAnswers(Object.fromEntries(saved.map((q) => [q._id, q.selected_option])));
+    setFeedback(current?.selected_option ? { isCorrect: current.is_correct, correctAnswer: current.correct_option, explanation: current.explanation_text } : null);
+  };
   const resetToSetup = useCallback(() => { setQuestions([]); setSessionId(null); setCurrentQ(0); setAnswers({}); setFeedback(null); setChecking(false); setLoading(false); }, []);
-  useEffect(() => { inSessionRef.current = questions.length > 0; }, [questions.length]);
+  // Only coming back from the result resets the screen. Switching tabs keeps the session.
   useFocusEffect(useCallback(() => {
     if (returningFromResult.current) { resetToSetup(); returningFromResult.current = false; }
-    return () => { if (inSessionRef.current) returningFromResult.current = true; };
-  }, [resetToSetup]));
+    loadTodayLeft();
+  }, [resetToSetup, loadTodayLeft]));
 
-  const startPractice = async () => {
-    if (!examId || !subjectId) { Alert.alert('Choose a subject', 'Pick an exam subject before starting practice.'); return; }
+  const openSession = async (id) => {
     setLoading(true);
     try {
-      const requested = questionCount || params.questionCount || 50;
-      let count = requested;
-      if (!isProUser(user)) {
-        const remaining = await getPracticeRemaining(user, subjectId, 50);
-        if (remaining.remaining <= 0) {
-          Alert.alert('Daily limit reached', 'Free users can practice 50 questions per subject per day. Try another subject or come back tomorrow.');
-          setLoading(false);
-          return;
-        }
-        count = Math.min(requested, remaining.remaining);
+      const session = unwrap(await sessionAPI.get(id)).session;
+      if (!session || session.status !== 'in_progress') {
+        returningFromResult.current = true;
+        navigation.navigate('Result', { sessionId: id });
+        return;
       }
-      const payload = unwrap(await sessionAPI.start({ mode: 'practice', exam_id: examId, subject_id: subjectId, question_count: count, ...(year ? { year: Number(year) } : {}), ...(topicId ? { topic_id: topicId } : {}), ...(params.assignmentId ? { assignment_id: params.assignmentId } : {}) }));
-      if (!isProUser(user)) {
-        await consumePractice(user, subjectId, (payload.session?.questions || []).length || count, 50);
-      }
+      begin({ list: session.questions || [], id: session._id });
+    } catch (err) {
+      Alert.alert('Could not open session', err?.response?.data?.error?.message || 'Check your connection and try again.');
+    } finally { setLoading(false); }
+  };
+
+  useEffect(() => {
+    if (!params.resumeSessionId) return;
+    openSession(params.resumeSessionId);
+    navigation.setParams({ resumeSessionId: undefined });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.resumeSessionId]);
+
+  const startPractice = async () => {
+    if (!assignmentMode && (!examId || !subjectId)) { Alert.alert('Choose a subject', 'Pick an exam subject before starting practice.'); return; }
+    setLoading(true);
+    try {
+      // An assignment sets its own questions. Otherwise the server enforces the free limit and trims the count.
+      const body = assignmentMode
+        ? { assignment_id: params.assignmentId }
+        : {
+            mode: 'practice',
+            exam_id: examId,
+            subject_id: subjectId,
+            question_count: questionCount,
+            ...(year ? { year: Number(year) } : {}),
+            ...(weakTopics ? { weak_topics: true } : topicId ? { topic_id: topicId } : {}),
+          };
+      const payload = unwrap(await sessionAPI.start(body));
       const session = payload.session;
       if (session?.questions?.length) begin({ list: session.questions, id: session._id });
       else Alert.alert('No questions yet', 'Try another subject or topic.');
     } catch (err) {
-      Alert.alert('Practice unavailable', err?.response?.data?.error?.message || 'Failed to load questions.');
+      const code = err?.response?.data?.error?.code;
+      const message = err?.response?.data?.error?.message || 'Failed to load questions.';
+      if (code === 'MOCK_IN_PROGRESS') {
+        confirmAction({ title: 'Your mock is still running', message, confirmText: 'Go to my mock', onConfirm: () => navigation.navigate('CBT') });
+      } else {
+        Alert.alert(isQuotaError(err) ? 'Daily limit reached' : 'Practice unavailable', message);
+      }
     } finally { setLoading(false); }
   };
 
@@ -121,7 +175,11 @@ export default function PracticeScreen({ route, navigation }) {
       const payload = unwrap(await sessionAPI.answer(sessionId, { question_id: q._id, selected_option: option }));
       setAnswers((prev) => ({ ...prev, [q._id]: option }));
       setFeedback({ isCorrect: payload.is_correct, correctAnswer: payload.correct_option, explanation: payload.explanation_text });
-    } catch (_) { Alert.alert('Could not check answer', 'Check your connection and try again.'); }
+      loadTodayLeft();
+    } catch (err) {
+      if (FINISHED_CODES.includes(err?.response?.data?.error?.code)) { completeSession(); return; }
+      Alert.alert(isQuotaError(err) ? 'Daily limit reached' : 'Could not check answer', err?.response?.data?.error?.message || 'Check your connection and try again.');
+    }
     finally { setChecking(false); }
   };
 
@@ -129,6 +187,7 @@ export default function PracticeScreen({ route, navigation }) {
     if (!sessionId) return;
     try {
       const payload = unwrap(await sessionAPI.submit(sessionId));
+      returningFromResult.current = true;
       navigation.navigate('Result', { sessionId, result: payload.result });
     } catch (_) { Alert.alert('Could not finish practice', 'Check your connection and try again.'); }
   };
@@ -148,7 +207,7 @@ export default function PracticeScreen({ route, navigation }) {
       <View style={styles.container}>
         <View style={styles.qTop}>
           <View style={styles.qTopRow}>
-            <TouchableOpacity onPress={() => Alert.alert('Leave practice?', 'Your current answers are saved for this session.', [{ text: 'Stay', style: 'cancel' }, { text: 'Leave', style: 'destructive', onPress: resetToSetup }])} style={styles.backBtn}>
+            <TouchableOpacity onPress={() => confirmAction({ title: 'Leave practice?', message: 'Your answers so far are saved. You can carry on from Review.', confirmText: 'Leave', onConfirm: resetToSetup })} style={styles.backBtn} testID="leave-practice" accessibilityLabel="Leave practice">
               <Ionicons name="arrow-back" size={22} color={colors.primaryDark} />
             </TouchableOpacity>
             <Text style={styles.qCounter}>Question {currentQ + 1} of {questions.length}</Text>
@@ -207,8 +266,8 @@ export default function PracticeScreen({ route, navigation }) {
 
       {lockedSelection ? (
         <View style={styles.lockCard}>
-          <Text style={styles.lockLabel}>Selected for you</Text>
-          <Text style={styles.lockValue}>{pickedSubjectName}{pickedTopicName ? ` · ${pickedTopicName}` : ''}</Text>
+          <Text style={styles.lockLabel}>{assignmentMode ? 'Class assignment' : 'Selected for you'}</Text>
+          <Text style={styles.lockValue}>{assignmentMode ? `${pickedSubjectName} · ${params.questionCount || ''} questions` : `${pickedSubjectName}${pickedTopicName ? ` · ${pickedTopicName}` : ''}`}</Text>
         </View>
       ) : (
         <>
@@ -240,10 +299,11 @@ export default function PracticeScreen({ route, navigation }) {
             <>
               <Text style={styles.label}>Topic (optional)</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
-                <TouchableOpacity style={[styles.chip, !topicId && styles.chipActive]} onPress={() => setTopicId(null)}><Text style={[styles.chipText, !topicId && styles.chipTextActive]}>All topics</Text></TouchableOpacity>
+                <TouchableOpacity style={[styles.chip, !topicId && !weakTopics && styles.chipActive]} onPress={() => { setTopicId(null); setWeakTopics(false); }}><Text style={[styles.chipText, !topicId && !weakTopics && styles.chipTextActive]}>All topics</Text></TouchableOpacity>
+                <TouchableOpacity style={[styles.chip, weakTopics && styles.chipActive]} onPress={() => { setTopicId(null); setWeakTopics(true); }}><Text style={[styles.chipText, weakTopics && styles.chipTextActive]}>My weak topics</Text></TouchableOpacity>
                 {topics.map((topic) => {
-                  const active = String(topicId) === String(topic._id);
-                  return <TouchableOpacity key={topic._id} style={[styles.chip, active && styles.chipActive]} onPress={() => setTopicId(topic._id)}><Text style={[styles.chipText, active && styles.chipTextActive]}>{topic.name}</Text></TouchableOpacity>;
+                  const active = !weakTopics && String(topicId) === String(topic._id);
+                  return <TouchableOpacity key={topic._id} style={[styles.chip, active && styles.chipActive]} onPress={() => { setTopicId(topic._id); setWeakTopics(false); }}><Text style={[styles.chipText, active && styles.chipTextActive]}>{topic.name}</Text></TouchableOpacity>;
                 })}
               </ScrollView>
             </>
@@ -263,6 +323,25 @@ export default function PracticeScreen({ route, navigation }) {
         </>
       )}
 
+      {!assignmentMode ? (
+        <>
+          <Text style={styles.label}>Questions</Text>
+          <View style={styles.chipRow}>
+            {COUNT_CHOICES.map((n) => (
+              <TouchableOpacity key={n} style={[styles.chip, questionCount === n && styles.chipActive]} onPress={() => setQuestionCount(n)}>
+                <Text style={[styles.chipText, questionCount === n && styles.chipTextActive]}>{n}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          {todayLeft != null ? (
+            <Text style={styles.todayLeft}>
+              {todayLeft === 0
+                ? `You've used today's 50 free questions in ${pickedSubjectName}. Try another subject, come back tomorrow, or go Premium.`
+                : `${todayLeft} of 50 free questions left today in ${pickedSubjectName}.${todayLeft < questionCount ? ` You'll get ${todayLeft}.` : ''}`}
+            </Text>
+          ) : null}
+        </>
+      ) : null}
 
       <FigmaButton title="Start Practice" onPress={startPractice} loading={loading} style={{ marginTop: 24 }} />
     </ScrollView>
@@ -282,6 +361,7 @@ const makeStyles = (colors) =>
     chipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
     chipText: { color: colors.textBody, fontSize: 13, fontWeight: '500' },
     chipTextActive: { color: colors.primaryDark, fontWeight: '700' },
+    todayLeft: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 10 },
     lockCard: { backgroundColor: colors.primarySoft, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.lineSoft },
     lockLabel: { color: colors.muted, fontSize: 12, marginBottom: 4 },
     lockValue: { color: colors.primaryDark, fontSize: 16, fontWeight: '700' },

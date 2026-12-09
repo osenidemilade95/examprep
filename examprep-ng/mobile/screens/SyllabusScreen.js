@@ -1,26 +1,30 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useScreenTheme } from '../theme';
 import { catalogAPI, unwrapList } from '../services/api';
-import { idOf, nameOf } from '../services/ui';
+import { examIdOf, idOf, nameOf } from '../services/ui';
+import { AuthContext } from '../App';
 
 export default function SyllabusScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
+  const { user } = useContext(AuthContext);
   const [subjects, setSubjects] = useState([]);
   const [topicsBySubject, setTopicsBySubject] = useState({});
   const [open, setOpen] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [examName, setExamName] = useState('');
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
         const exams = unwrapList(await catalogAPI.exams(), 'exams');
-        const examId = exams[0]?._id;
+        const examId = examIdOf(user) || exams[0]?._id;
         if (!examId) { if (active) setSubjects([]); return; }
         const subs = unwrapList(await catalogAPI.subjects(examId), 'subjects');
-        if (active) setSubjects(subs);
+        const exam = exams.find((item) => String(item._id) === String(examId));
+        if (active) { setSubjects(subs); setExamName(exam?.name || exam?.code || ''); }
       } catch (_) {
         if (active) setSubjects([]);
       } finally { if (active) setLoading(false); }
@@ -45,7 +49,7 @@ export default function SyllabusScreen({ navigation }) {
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
       <Text style={styles.eyebrow}>SYLLABUS</Text>
       <Text style={styles.title}>Syllabus</Text>
-      <Text style={styles.subtext}>Browse subjects and topics to guide your study.</Text>
+      <Text style={styles.subtext}>{examName ? `Subjects and topics for ${examName}.` : 'Browse subjects and topics to guide your study.'}</Text>
       {loading ? <ActivityIndicator color={colors.brand} style={{ marginTop: 30 }} /> : subjects.map((subject) => {
         const sid = idOf(subject);
         const isOpen = open === sid;

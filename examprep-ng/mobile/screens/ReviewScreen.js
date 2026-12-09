@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -10,8 +10,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useScreenTheme } from '../theme';
-import { sessionAPI, unwrap } from '../services/api';
+import { useFocusEffect } from '@react-navigation/native';
 import { nameOf } from '../services/ui';
+import { averageScore, fetchHistory, resumeSession } from '../services/history';
 
 const FILTERS = [
   { key: 'all', label: 'All' },
@@ -24,26 +25,28 @@ const modeLabel = (mode) => (mode === 'cbt' ? 'CBT Mock' : 'Practice');
 export default function ReviewScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const [sessions, setSessions] = useState([]);
+  const [total, setTotal] = useState(0);
   const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = async () => {
     try {
-      const payload = unwrap(await sessionAPI.history());
-      setSessions(Array.isArray(payload) ? payload : payload?.sessions || []);
+      const history = await fetchHistory();
+      setSessions(history.sessions);
+      setTotal(history.total);
     } catch (_) {
       setSessions([]);
+      setTotal(0);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useFocusEffect(useCallback(() => { load(); }, []));
 
-  const percentages = sessions.map((s) => Number(s.percentage)).filter(Number.isFinite);
-  const average = percentages.length ? Math.round(percentages.reduce((a, b) => a + b, 0) / percentages.length) : null;
+  const average = averageScore(sessions);
   const visibleSessions = sessions.filter((s) => (filter === 'all' ? true : filter === 'cbt' ? s.mode === 'cbt' : s.mode !== 'cbt'));
 
   return (
@@ -58,7 +61,7 @@ export default function ReviewScreen({ navigation }) {
 
       <View style={styles.summaryRow}>
         <View style={styles.summaryItem}>
-          <Text style={styles.summaryValue}>{sessions.length}</Text>
+          <Text style={styles.summaryValue}>{total}</Text>
           <Text style={styles.summaryLabel}>Sessions</Text>
         </View>
         <View style={styles.summaryDivider} />
@@ -94,13 +97,14 @@ export default function ReviewScreen({ navigation }) {
         </View>
       ) : (
         visibleSessions.map((session) => {
-          const pct = Number(session.percentage);
+          const running = session.status === 'in_progress';
+          const pct = running ? NaN : Number(session.percentage);
           const pctColor = !Number.isFinite(pct) ? colors.muted : pct >= 75 ? colors.success : pct >= 50 ? colors.brand : colors.danger;
           return (
-            <TouchableOpacity key={session._id} activeOpacity={0.85} style={styles.card} onPress={() => navigation.navigate('Result', { sessionId: session._id })}>
+            <TouchableOpacity key={session._id} activeOpacity={0.85} style={styles.card} onPress={() => (running ? resumeSession(navigation, session) : navigation.navigate('Result', { sessionId: session._id }))}>
               <View style={styles.cardLeft}>
                 <Text style={[styles.scoreBig, { color: pctColor }]}>{Number.isFinite(pct) ? `${pct}%` : '—'}</Text>
-                <Text style={styles.scoreSmall}>{session.raw_score ?? 0}/{session.total_questions ?? 0}</Text>
+                <Text style={styles.scoreSmall}>{running ? 'Tap to continue' : `${session.raw_score ?? 0}/${session.total_questions ?? 0}`}</Text>
               </View>
               <View style={styles.cardBody}>
                 <View style={styles.cardTop}>
