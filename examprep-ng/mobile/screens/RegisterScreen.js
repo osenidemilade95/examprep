@@ -44,8 +44,8 @@ export default function RegisterScreen({ navigation }) {
 
   const submitDetails = async () => {
     setNotice(null);
-    if (!form.full_name || !form.email || !form.phone || !form.password) {
-      setNotice({ text: 'Please fill all fields.', ok: false });
+    if (!form.full_name.trim() || !form.email.trim() || !form.password) {
+      setNotice({ text: 'Please enter your name, email and password.', ok: false });
       return;
     }
     if (form.password.length < 8) {
@@ -54,7 +54,13 @@ export default function RegisterScreen({ navigation }) {
     }
     setLoading(true);
     try {
-      await authAPI.register(form);
+      await authAPI.register({
+        full_name: form.full_name.trim(),
+        email: form.email.trim().toLowerCase(),
+        password: form.password,
+        ...(form.phone.trim() ? { phone: form.phone.trim() } : {}),
+        role: form.role || 'student',
+      });
       setNotice({ text: `We sent a 6-digit code to ${form.email}.`, ok: true });
       setStep('otp');
     } catch (e) {
@@ -126,11 +132,9 @@ export default function RegisterScreen({ navigation }) {
         <View style={styles.top}>
           <BrandMark width={250} height={62} style={styles.logo} />
           <Text style={styles.title}>{step === 'otp' ? 'Enter Verification Code' : 'Create Account'}</Text>
-          <Text style={styles.subtitle}>
-            {step === 'otp'
-              ? "We’ve sent a 6-digit code to your email"
-              : 'Must be at least 8 characters'}
-          </Text>
+          {step === 'otp' ? (
+            <Text style={styles.subtitle}>We’ve sent a 6-digit code to your email</Text>
+          ) : null}
         </View>
 
         {notice ? (
@@ -183,7 +187,7 @@ export default function RegisterScreen({ navigation }) {
               keyboardType="email-address"
             />
             <FigmaInput
-              label="Phone Number"
+              label="Phone Number (optional)"
               value={form.phone}
               onChangeText={(v) => setForm((s) => ({ ...s, phone: v }))}
               placeholder="Enter your phone number"
@@ -197,6 +201,7 @@ export default function RegisterScreen({ navigation }) {
               placeholder="Enter your password"
               secureTextEntry
             />
+            <Text style={styles.hint}>Must be at least 8 characters</Text>
             <FigmaButton title="Create Account" onPress={submitDetails} loading={loading} style={styles.cta} />
             <TouchableOpacity onPress={() => navigation.navigate('Login')} style={styles.link}>
               <Text style={styles.linkText}>
@@ -223,6 +228,7 @@ const makeStyles = (colors) =>
     logo: { marginBottom: 24 },
     title: { fontSize: 36, lineHeight: 44, fontWeight: '700', color: colors.primaryDark, marginBottom: 10, textAlign: 'center' },
     subtitle: { fontSize: 13, lineHeight: 20, color: colors.textBody, textAlign: 'center', paddingHorizontal: 12 },
+  hint: { color: colors.muted, fontSize: 12, marginTop: -6, marginBottom: 4, paddingHorizontal: 2 },
     notice: { backgroundColor: colors.dangerSoft, borderLeftWidth: 3, borderLeftColor: colors.danger, padding: 12, borderRadius: 8, marginBottom: 16 },
     noticeOk: { backgroundColor: colors.primarySoft, borderLeftColor: colors.brand },
     noticeText: { color: colors.danger, fontSize: 13, lineHeight: 18 },

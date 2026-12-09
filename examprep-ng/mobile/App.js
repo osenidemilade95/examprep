@@ -10,7 +10,7 @@ import { View, Text, TouchableOpacity, StyleSheet, Platform, AppState, Modal } f
 import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import * as SecureStore from 'expo-secure-store';
+import { tokenStore } from './services/tokenStore';
 import * as Network from 'expo-network';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -343,14 +343,14 @@ function AppShell() {
     let active = true;
     (async () => {
       try {
-        const savedToken = await SecureStore.getItemAsync('token');
+        const savedToken = await tokenStore.get();
         if (savedToken && active) {
           setToken(savedToken);
           const res = await authAPI.getMe();
           if (active) setUser(res?.data?.data?.user || null);
         }
       } catch (_) {
-        await SecureStore.deleteItemAsync('token').catch(() => {});
+        await tokenStore.remove().catch(() => {});
         if (active) {
           setToken(null);
           setUser(null);
@@ -365,7 +365,7 @@ function AppShell() {
   }, []);
 
   const login = async (newToken, newUser) => {
-    await SecureStore.setItemAsync('token', newToken);
+    await tokenStore.set(newToken);
     setToken(newToken);
     setUser(newUser);
     // Auth responses can carry an older user shape. /users/me decides both
@@ -380,8 +380,8 @@ function AppShell() {
   };
 
   const logout = async () => {
-    const savedToken = await SecureStore.getItemAsync('token');
-    await SecureStore.deleteItemAsync('token');
+    const savedToken = await tokenStore.get();
+    await tokenStore.remove();
     setToken(null);
     setUser(null);
     setFlash('');

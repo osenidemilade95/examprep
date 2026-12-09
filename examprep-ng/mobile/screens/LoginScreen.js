@@ -27,7 +27,7 @@ export default function LoginScreen({ navigation, route }) {
     }
     setLoading(true);
     try {
-      const res = await authAPI.login(email.trim(), password);
+      const res = await authAPI.login(email.trim().toLowerCase(), password);
       const data = res?.data?.data || {};
       await login(data.token, data.user);
     } catch (err) {
@@ -50,7 +50,7 @@ export default function LoginScreen({ navigation, route }) {
         <View style={styles.top}>
           <BrandMark width={250} height={62} style={styles.logo} />
           <Text style={styles.title}>Log In</Text>
-          <Text style={styles.subtitle}>Welcome back Ada! Please login to continue</Text>
+          <Text style={styles.subtitle}>Welcome back! Please login to continue</Text>
         </View>
 
         {notice ? (
