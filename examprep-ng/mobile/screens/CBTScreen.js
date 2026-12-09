@@ -8,6 +8,7 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  AppState,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { AuthContext, useTabBarScroll } from '../App';
@@ -15,7 +16,7 @@ import { catalogAPI, sessionAPI, unwrap, unwrapList } from '../services/api';
 import { confirmAction, examIdOf, idOf, nameOf, optionRows, resolveExamId, selectedSubjectIds } from '../services/ui';
 import { fetchUsage, isProUser, isQuotaError, subjectUsage } from '../services/usageLimits';
 import { fetchHistory, findRunningMock } from '../services/history';
-import { applySessionDnd } from '../services/focusDnd';
+import { applySessionDnd, setSecureCapture } from '../services/focusDnd';
 import { Ionicons } from '@expo/vector-icons';
 import FigmaButton from '../components/FigmaButton';
 
@@ -60,13 +61,14 @@ export default function CBTScreen({ route, navigation }) {
   useEffect(() => {
     setSessionActive?.(questions.length > 0);
   }, [questions.length, setSessionActive]);
-  useEffect(() => () => setSessionActive?.(false), [setSessionActive]);
+  useEffect(() => () => { setSessionActive?.(false); setSecureCapture(false); }, [setSessionActive]);
   const [sessionId, setSessionId] = useState(null);
   const [sessionIds, setSessionIds] = useState([]);
   const [questionSessionMap, setQuestionSessionMap] = useState({});
   const [currentQ, setCurrentQ] = useState(0);
   const [answers, setAnswers] = useState({});
   const [flags, setFlags] = useState({});
+  const leaveCountRef = useRef(0);
   const [timeRemaining, setTimeRemaining] = useState(null);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -213,6 +215,7 @@ export default function CBTScreen({ route, navigation }) {
       const percentage = agg.total_questions ? Math.round((agg.raw_score / agg.total_questions) * 100) : 0;
       setSubmitting(false);
       returningFromResult.current = true;
+      setSecureCapture(false);
       navigation.navigate('Result', { sessionId: ids[0], sessionIds: ids, result: { ...agg, percentage } });
     } catch (err) {
       submittedRef.current = false;
@@ -244,6 +247,7 @@ export default function CBTScreen({ route, navigation }) {
 
   const beginSession = ({ list, id, ids = [], qMap = {}, seconds, study = false }) => {
     applySessionDnd(user);
+    setSecureCapture(!study);
     const saved = list.filter((q) => q.selected_option);
     const firstOpen = list.findIndex((q) => !q.selected_option);
     setQuestions(list);
@@ -271,6 +275,7 @@ export default function CBTScreen({ route, navigation }) {
   };
 
   const resetToSetup = useCallback(() => {
+    setSecureCapture(false);
     setQuestions([]);
     setSessionId(null);
     setSessionIds([]);
@@ -323,6 +328,28 @@ export default function CBTScreen({ route, navigation }) {
     navigation.setParams({ resumeSessionId: undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.resumeSessionId]);
+
+  // Timed mocks: note (and warn on return) when the student leaves the app.
+  // The server-side timer keeps running regardless, exactly like exam day.
+  useEffect(() => {
+    if (!sessionId || studySession) return undefined;
+    let leftAt = null;
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'background') {
+        leftAt = Date.now();
+        leaveCountRef.current += 1;
+      } else if (st === 'active' && leftAt) {
+        const awaySec = Math.max(1, Math.round((Date.now() - leftAt) / 1000));
+        const n = leaveCountRef.current;
+        leftAt = null;
+        Alert.alert(
+          'You left the exam',
+          `You were away for ${awaySec} second${awaySec === 1 ? '' : 's'}${n > 1 ? ` (time away #${n})` : ''}. The timer kept running while you were gone.`,
+        );
+      }
+    });
+    return () => sub.remove();
+  }, [sessionId, studySession]);
 
   const toggleExam = (id) => {
     const key = String(id);

@@ -18,3 +18,11 @@ export const applySessionDnd = async (user) => {
     // DND is best-effort at session start; the Focus screen explains permissions.
   }
 };
+
+// Screenshot/screen-record protection, scoped to exam sessions by the caller.
+export const setSecureCapture = async (enabled) => {
+  try {
+    const mod = NativeModules.FocusDnd;
+    if (mod?.setSecureEnabled) await mod.setSecureEnabled(Boolean(enabled));
+  } catch (_) {}
+};

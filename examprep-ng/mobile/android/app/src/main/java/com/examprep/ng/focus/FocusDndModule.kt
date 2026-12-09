@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.view.WindowManager
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -15,6 +16,27 @@ class FocusDndModule(private val reactContext: ReactApplicationContext) : ReactC
 
   private fun manager(): NotificationManager =
     reactContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+  @ReactMethod
+  fun setSecureEnabled(enabled: Boolean, promise: Promise) {
+    try {
+      val activity = reactContext.currentActivity
+      if (activity == null) {
+        promise.resolve(false)
+        return
+      }
+      activity.runOnUiThread {
+        if (enabled) {
+          activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+          activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        promise.resolve(true)
+      }
+    } catch (e: Exception) {
+      promise.reject("E_SECURE", e.message, e)
+    }
+  }
 
   @ReactMethod
   fun isPolicyAccessGranted(promise: Promise) {

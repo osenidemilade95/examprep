@@ -15,6 +15,7 @@ import * as Network from 'expo-network';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemeProvider, useScreenTheme, useTheme } from './theme';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import BrandMark from './components/BrandMark';
 
 import LoginScreen from './screens/LoginScreen';
@@ -272,6 +273,8 @@ function OfflineShell({ onRetry }) {
 function AppShell() {
   const { colors, styles } = useScreenTheme(makeStyles);
   const { isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+  const shellPad = { paddingTop: insets.top, paddingBottom: insets.bottom };
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -535,6 +538,7 @@ function AppShell() {
   if (!user) {
     return (
       <AuthContext.Provider value={authValue}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.white }} edges={['top', 'bottom']}>
         <NavigationContainer theme={navTheme} linking={{ prefixes: ['examprepng://'], config: { screens: { AcceptInvite: 'accept-invite', VerifyEmail: 'verify-email' } } }}>
           {isOffline ? (
             <NoInternetScreen onRetry={checkNetwork} />
@@ -551,6 +555,7 @@ function AppShell() {
             </Stack.Navigator>
           )}
         </NavigationContainer>
+        </SafeAreaView>
         <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.ink} />
       </AuthContext.Provider>
     );
@@ -585,7 +590,7 @@ function AppShell() {
   if (isOffline) {
     return (
       <AuthContext.Provider value={authValue}>
-        <View style={styles.root} onTouchStart={markActivity}>
+        <View style={[styles.root, shellPad]} onTouchStart={markActivity}>
           {idleBox}
           <NavigationContainer theme={navTheme}>
             <OfflineShell onRetry={checkNetwork} />
@@ -598,7 +603,7 @@ function AppShell() {
 
   return (
     <AuthContext.Provider value={authValue}>
-      <View style={styles.root} onTouchStart={markActivity} onStartShouldSetResponderCapture={() => { markActivity(); return false; }}>
+      <View style={[styles.root, shellPad]} onTouchStart={markActivity} onStartShouldSetResponderCapture={() => { markActivity(); return false; }}>
           {flash ? (
             <View style={styles.flash}>
               <Text style={styles.flashText}>{flash}</Text>
@@ -739,8 +744,10 @@ const makeStyles = (colors) => StyleSheet.create({
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <AppShell />
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <AppShell />
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
