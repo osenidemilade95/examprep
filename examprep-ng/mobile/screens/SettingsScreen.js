@@ -11,7 +11,7 @@ import {
   Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { AuthContext } from '../App';
+import { AuthContext, useTabBarScroll } from '../App';
 import { examNameOf, nameOf } from '../services/ui';
 import {
   getReminderSettings,
@@ -28,6 +28,7 @@ export default function SettingsScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const { mode: themeMode, resolvedMode, setMode: setThemeMode } = useTheme();
   const { user, confirmLogout } = useContext(AuthContext);
+  const onScroll = useTabBarScroll();
   const isStudent = user?.role === 'student';
   const isPro = user?.plan_tier === 'pro';
   const [reminder, setReminder] = useState({ enabled: false, hour: 18, minute: 0 });
@@ -115,7 +116,7 @@ export default function SettingsScreen({ navigation }) {
   );
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }} onScroll={onScroll} onScrollEventThrottle={16}>
       <Text style={styles.title}>Settings</Text>
 
       <View style={styles.card}>

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTabBarScroll } from '../App';
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useScreenTheme } from '../theme';
@@ -6,6 +7,7 @@ import { adminAPI, unwrap } from '../services/api';
 
 export default function AdminAnalyticsScreen() {
   const { colors, styles } = useScreenTheme(makeStyles);
+  const onScroll = useTabBarScroll();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -27,7 +29,7 @@ export default function AdminAnalyticsScreen() {
   ];
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }} onScroll={onScroll} onScrollEventThrottle={16}>
       <Text style={styles.eyebrow}>ADMIN</Text>
       <Text style={styles.title}>Analytics</Text>
       <Text style={styles.subtext}>Platform overview and performance.</Text>

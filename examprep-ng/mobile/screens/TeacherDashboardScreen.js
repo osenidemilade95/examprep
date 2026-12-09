@@ -5,12 +5,13 @@ import { useScreenTheme } from '../theme';
 import { useFocusEffect } from '@react-navigation/native';
 import { teacherAPI, unwrapList } from '../services/api';
 import { nameOf } from '../services/ui';
-import { AuthContext } from '../App';
+import { AuthContext, useTabBarScroll } from '../App';
 import { formatDateTime, isApprovedTeacher, modeLabel, plural, shareJoinCode } from '../services/teacher';
 
 export default function TeacherDashboardScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const { user, refreshUser } = useContext(AuthContext);
+  const onScroll = useTabBarScroll();
   const approved = isApprovedTeacher(user);
   const [classes, setClasses] = useState([]);
   const [assignments, setAssignments] = useState([]);
@@ -36,7 +37,7 @@ export default function TeacherDashboardScreen({ navigation }) {
   if (!approved) {
     const rejected = user?.teacher_status === 'rejected';
     return (
-      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
+      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }} onScroll={onScroll} onScrollEventThrottle={16}>
         <Text style={styles.eyebrow}>TEACHER</Text>
         <Text style={styles.title}>Welcome {user?.full_name || ''}</Text>
         <View style={styles.waitCard}>
@@ -58,7 +59,7 @@ export default function TeacherDashboardScreen({ navigation }) {
   const upcomingAssignments = assignments.filter((a) => a.is_open).sort((x, y) => new Date(x.deadline) - new Date(y.deadline)).slice(0, 5);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }} onScroll={onScroll} onScrollEventThrottle={16}>
       <Text style={styles.eyebrow}>TEACHER</Text>
       <Text style={styles.title}>Dashboard</Text>
       <Text style={styles.subtext}>Manage your classes, assignments, and student performance.</Text>

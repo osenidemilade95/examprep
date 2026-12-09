@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTabBarScroll } from '../App';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useScreenTheme } from '../theme';
@@ -20,6 +21,7 @@ const ITEMS = [
 
 export default function AdminDashboardScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
+  const onScroll = useTabBarScroll();
   const [data, setData] = useState(null);
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -33,7 +35,7 @@ export default function AdminDashboardScreen({ navigation }) {
     { label: 'Open reports', value: data?.open_reports ?? data?.reports_open ?? data?.reports },
   ].filter((s) => s.value != null);
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }} onScroll={onScroll} onScrollEventThrottle={16}>
       <Text style={styles.eyebrow}>ADMIN</Text>
       <Text style={styles.title}>Admin Dashboard</Text>
       <Text style={styles.subtext}>Manage users, content, and platform activity.</Text>

@@ -1,7 +1,7 @@
 import React, { useCallback, useContext, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { AuthContext } from '../App';
+import { AuthContext, useTabBarScroll } from '../App';
 import { useFocusEffect } from '@react-navigation/native';
 import { analyticsAPI, unwrap } from '../services/api';
 import { fetchHistory, findRunningMock, findRunningPractice, resumeSession, averageScore, finishedSessions } from '../services/history';
@@ -16,6 +16,7 @@ import { computeStreak, sessionDateOf, daysUntil } from '../services/streaks';
 export default function DashboardScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const { user, confirmLogout, refreshUser } = useContext(AuthContext);
+  const onScroll = useTabBarScroll();
   const [stats, setStats] = useState({ sessions: null, strong: null, weak: null });
   const [running, setRunning] = useState(null);
   const [runningPractice, setRunningPractice] = useState(null);
@@ -110,7 +111,7 @@ export default function DashboardScreen({ navigation }) {
   const daysLeft = daysUntil(examDate);
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.root} contentContainerStyle={styles.content} onScroll={onScroll} onScrollEventThrottle={16}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.navigate('Settings')} accessibilityLabel="Open your profile in Settings">
           <ProfileAvatar user={user} size={44} />

@@ -62,6 +62,21 @@ import { confirmAction } from './services/ui';
 
 export const AuthContext = createContext();
 
+// Swipe-to-hide tab bar: screens report scroll direction through useTabBarScroll.
+export const TabBarVisibilityContext = createContext({ hidden: false, setHidden: () => {} });
+
+export function useTabBarScroll() {
+  const ctx = useContext(TabBarVisibilityContext);
+  const lastY = useRef(0);
+  return useCallback((e) => {
+    const y = e?.nativeEvent?.contentOffset?.y ?? 0;
+    const prev = lastY.current;
+    lastY.current = y;
+    if (y > 140 && y > prev + 6) ctx.setHidden(true);
+    else if (y < prev - 6) ctx.setHidden(false);
+  }, [ctx]);
+}
+
 const Stack = createStackNavigator();
 
 const IDLE_LIMIT_MS = 15 * 60 * 1000;
@@ -105,6 +120,7 @@ function MainTabs() {
   const role = user?.role;
   // Focus Mode hides the tab bar during practice and mocks
   const hideTabs = Boolean(user?.focus_mode_enabled && sessionActive);
+  const [tabHidden, setTabHidden] = useState(false);
   const tabs = role === 'admin' ? [
     { name: 'AdminHome', label: 'Home', component: AdminDashboardScreen, icon: 'grid-outline', iconActive: 'grid' },
     { name: 'Analytics', label: 'Analytics', component: AdminAnalyticsScreen, icon: 'stats-chart-outline', iconActive: 'stats-chart' },
@@ -115,6 +131,7 @@ function MainTabs() {
     { name: 'Settings', label: 'Settings', component: SettingsScreen, icon: 'settings-outline', iconActive: 'settings' },
   ] : TABS;
   return (
+    <TabBarVisibilityContext.Provider value={{ hidden: tabHidden, setHidden: setTabHidden }}>
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
@@ -127,7 +144,7 @@ function MainTabs() {
           height: 68,
           paddingBottom: 8,
           paddingTop: 8,
-          ...(hideTabs ? { display: 'none' } : {}),
+          ...(hideTabs || tabHidden ? { display: 'none' } : {}),
         },
         tabBarLabelStyle: {
           fontSize: 10,
@@ -156,6 +173,7 @@ function MainTabs() {
         />
       ))}
     </Tab.Navigator>
+    </TabBarVisibilityContext.Provider>
   );
 }
 

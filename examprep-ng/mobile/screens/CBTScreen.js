@@ -10,7 +10,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { AuthContext } from '../App';
+import { AuthContext, useTabBarScroll } from '../App';
 import { catalogAPI, sessionAPI, unwrap, unwrapList } from '../services/api';
 import { confirmAction, examIdOf, idOf, nameOf, optionRows, resolveExamId, selectedSubjectIds } from '../services/ui';
 import { fetchUsage, isProUser, isQuotaError, subjectUsage } from '../services/usageLimits';
@@ -32,6 +32,7 @@ const formatTime = (seconds) => {
 export default function CBTScreen({ route, navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const { user, setSessionActive } = useContext(AuthContext);
+  const onScroll = useTabBarScroll();
   const params = route.params || {};
   const assignmentMode = Boolean(params.assignmentId);
   const [mode, setMode] = useState(
@@ -676,7 +677,7 @@ export default function CBTScreen({ route, navigation }) {
 
   // Setup screen (Figma: CBT/Mock setup)
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.setupContent}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.setupContent} onScroll={onScroll} onScrollEventThrottle={16}>
       <Text style={styles.kicker}>MOCK & STUDY</Text>
       <Text style={styles.setupTitle}>CBT Mock</Text>
       <Text style={styles.setupSub}>Practice in exam conditions or study with instant feedback.</Text>

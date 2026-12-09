@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { useTabBarScroll } from '../App';
 import {
   View,
   Text,
@@ -24,6 +25,7 @@ const modeLabel = (mode) => (mode === 'cbt' ? 'CBT Mock' : 'Practice');
 
 export default function ReviewScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
+  const onScroll = useTabBarScroll();
   const [sessions, setSessions] = useState([]);
   const [total, setTotal] = useState(0);
   const [filter, setFilter] = useState('all');
@@ -51,6 +53,8 @@ export default function ReviewScreen({ navigation }) {
 
   return (
     <ScrollView
+      onScroll={onScroll}
+      onScrollEventThrottle={16}
       style={styles.container}
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.brand} />}
