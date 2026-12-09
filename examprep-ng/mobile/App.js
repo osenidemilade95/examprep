@@ -106,8 +106,10 @@ const TABS = [
 
 function MainTabs() {
   const { colors, styles } = useScreenTheme(makeStyles);
-  const { user } = useContext(AuthContext);
+  const { user, sessionActive } = useContext(AuthContext);
   const role = user?.role;
+  // Focus Mode hides the tab bar during practice and mocks
+  const hideTabs = Boolean(user?.focus_mode_enabled && sessionActive);
   const tabs = role === 'admin' ? [
     { name: 'AdminHome', label: 'Home', component: AdminDashboardScreen, icon: 'grid-outline', iconActive: 'grid' },
     { name: 'Analytics', label: 'Analytics', component: AdminAnalyticsScreen, icon: 'stats-chart-outline', iconActive: 'stats-chart' },
@@ -130,6 +132,7 @@ function MainTabs() {
           height: 68,
           paddingBottom: 8,
           paddingTop: 8,
+          ...(hideTabs ? { display: 'none' } : {}),
         },
         tabBarLabelStyle: {
           fontSize: 10,
@@ -252,6 +255,7 @@ function AppShell() {
   const [loading, setLoading] = useState(true);
   const [isOffline, setIsOffline] = useState(false);
   const [flash, setFlash] = useState('');
+  const [sessionActive, setSessionActive] = useState(false);
   // Like the web: warn after 15 idle minutes, log out 1 minute later
   const lastActivityRef = useRef(Date.now());
   const idleOpenRef = useRef(false);
@@ -427,6 +431,8 @@ function AppShell() {
     setUser,
     refreshUser,
     showFlash: setFlash,
+    sessionActive,
+    setSessionActive,
     API_URL,
   };
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { radius, type, useScreenTheme } from '../theme';
 import {
   ActivityIndicator,
@@ -14,6 +14,8 @@ import {
 } from 'react-native';
 import * as Contacts from 'expo-contacts';
 import { emptyFocusMode, getFocusMode, saveFocusMode } from '../services/focusMode';
+import { AuthContext } from '../App';
+import { authAPI } from '../services/api';
 
 const APPS = [
   { key: 'phone', label: 'Phone calls' },
@@ -49,6 +51,8 @@ const contactRows = (contacts, source) =>
 
 export default function FocusScreen() {
   const { colors, styles } = useScreenTheme(makeStyles);
+  const { user, refreshUser } = useContext(AuthContext);
+  const [saveError, setSaveError] = useState('');
   const [ready, setReady] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [sources, setSources] = useState(['contacts']);
@@ -72,6 +76,10 @@ export default function FocusScreen() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (user?.focus_mode_enabled) setEnabled(true);
+  }, [user?.focus_mode_enabled]);
 
   const loadContacts = useCallback(async () => {
     setLoadingContacts(true);
@@ -166,7 +174,14 @@ export default function FocusScreen() {
   };
 
   const persist = async (next) => {
+    setSaveError('');
     const saved = await saveFocusMode(next);
+    try {
+      await authAPI.updateSettings({ focus_mode_enabled: saved.enabled });
+      await refreshUser?.();
+    } catch (_) {
+      setSaveError('Saved on this phone. Could not sync focus mode to your account.');
+    }
     setEnabled(saved.enabled);
     setSources(saved.sources);
     setAllowed(saved.allowed);
@@ -252,6 +267,7 @@ export default function FocusScreen() {
             </Text>
           </View>
           <Switch
+            testID="focus-switch"
             value={enabled}
             onValueChange={onToggleEnabled}
             trackColor={{ false: colors.line, true: colors.brand }}
@@ -394,7 +410,8 @@ export default function FocusScreen() {
         </TouchableOpacity>
       </View>
 
-      <TouchableOpacity style={styles.saveButton} onPress={onSave}>
+      {saveError ? <Text style={styles.errorText}>{saveError}</Text> : null}
+      <TouchableOpacity testID="focus-save" style={styles.saveButton} onPress={onSave}>
         <Text style={styles.buttonText}>Save focus list</Text>
       </TouchableOpacity>
       <Text style={styles.hint}>
@@ -469,4 +486,5 @@ const makeStyles = (colors) =>
       marginTop: 24,
     },
     buttonText: { color: colors.white, fontWeight: '700' },
+    errorText: { color: colors.danger, fontSize: 13, marginTop: 12, lineHeight: 18 },
   });

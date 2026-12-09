@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useScreenTheme } from '../theme';
-import { analyticsAPI, sessionAPI, unwrap } from '../services/api';
+import { analyticsAPI, unwrap } from '../services/api';
+import { averageScore, fetchHistory } from '../services/history';
 import { nameOf } from '../services/ui';
 
 export default function ProgressScreen() {
@@ -15,11 +16,10 @@ export default function ProgressScreen() {
     let active = true;
     (async () => {
       try {
-        const [m, h] = await Promise.all([analyticsAPI.mastery().catch(() => null), sessionAPI.history().catch(() => null)]);
+        const [m, h] = await Promise.all([analyticsAPI.mastery().catch(() => null), fetchHistory().catch(() => null)]);
         if (!active) return;
         setMastery((m ? unwrap(m) : null) || { subjects: [] });
-        const hd = h ? unwrap(h) : null;
-        setHistory(Array.isArray(hd) ? hd : hd?.sessions || []);
+        setHistory(h ? h.sessions : []);
       } finally { if (active) setLoading(false); }
     })();
     return () => { active = false; };
@@ -30,7 +30,7 @@ export default function ProgressScreen() {
   const strong = totalTopics.filter((t) => t.status === 'strong').length;
   const weak = totalTopics.filter((t) => t.status === 'weak').length;
   const developing = totalTopics.filter((t) => t.status === 'developing').length;
-  const avg = history.length ? Math.round(history.reduce((a, s) => a + (Number(s.percentage) || 0), 0) / history.length) : null;
+  const avg = averageScore(history);
 
   if (loading) return <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}><ActivityIndicator color={colors.brand} size="large" /></View>;
 

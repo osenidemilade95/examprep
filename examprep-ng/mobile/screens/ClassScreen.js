@@ -16,6 +16,13 @@ import { notifyNewAssignment } from '../services/notifications';
 
 const SEEN_KEY = 'seen_assignments';
 
+const BADGES = {
+  completed: { label: 'Done', done: true },
+  in_progress: { label: 'In progress', done: false },
+  missed: { label: 'Missed', done: false },
+  not_started: { label: 'To do', done: false },
+};
+
 export default function ClassScreen({ route, navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const cls = route.params?.class;
@@ -52,7 +59,7 @@ export default function ClassScreen({ route, navigation }) {
       <Text style={styles.eyebrow}>CLASS</Text>
       <Text style={styles.title}>{nameOf(cls)}</Text>
       <Text style={styles.subtext}>
-        {cls?.subject ? `${nameOf(cls.subject)} · ` : ''}Join code {cls?.join_code || '—'}
+        {cls?.subject ? `${nameOf(cls.subject)} · ` : ''}{cls?.teacher?.full_name ? `Teacher: ${cls.teacher.full_name}` : 'Class'}
       </Text>
 
       <Text style={styles.sectionTitle}>Assignments</Text>
@@ -65,7 +72,12 @@ export default function ClassScreen({ route, navigation }) {
           <Text style={styles.emptyText}>Your teacher will add them here.</Text>
         </View>
       ) : (
-        assignments.map((assignment) => (
+        assignments.map((assignment) => {
+          const progress = assignment.my_progress || { status: 'not_started' };
+          const status = progress.status === 'not_started' && !assignment.is_open ? 'missed' : progress.status;
+          const badge = BADGES[status] || BADGES.not_started;
+          const canStart = assignment.is_open && (status === 'not_started' || status === 'in_progress');
+          return (
           <View key={assignment._id} style={styles.card}>
             <View style={styles.cardTop}>
               <View style={{ flex: 1 }}>
@@ -74,36 +86,41 @@ export default function ClassScreen({ route, navigation }) {
                   {nameOf(assignment.subject)} · {assignment.question_count} questions · {assignment.mode === 'cbt' ? 'CBT' : 'Practice'}
                 </Text>
                 <Text style={styles.cardMeta}>
-                  Due {new Date(assignment.deadline).toLocaleDateString()}
-                  {assignment.completed ? ` · Done${assignment.percentage != null ? ` (${assignment.percentage}%)` : ''}` : ''}
+                  {assignment.is_open ? 'Due' : 'Closed'} {new Date(assignment.deadline).toLocaleDateString()}
+                  {status === 'completed' && progress.percentage != null ? ` · Score ${progress.percentage}%` : ''}
                 </Text>
               </View>
-              <View style={[styles.badge, assignment.completed ? styles.badgeDone : styles.badgePending]}>
-                <Text style={[styles.badgeText, assignment.completed ? styles.badgeTextDone : styles.badgeTextPending]}>
-                  {assignment.completed ? 'Done' : 'Pending'}
-                </Text>
+              <View style={[styles.badge, badge.done ? styles.badgeDone : styles.badgePending]}>
+                <Text style={[styles.badgeText, badge.done ? styles.badgeTextDone : styles.badgeTextPending]}>{badge.label}</Text>
               </View>
             </View>
-            {!assignment.completed && (
+            {status === 'completed' && progress.session_id ? (
+              <TouchableOpacity style={[styles.startButton, styles.resultButton]} activeOpacity={0.85} onPress={() => navigation.navigate('Result', { sessionId: progress.session_id })}>
+                <Text style={[styles.startButtonText, styles.resultButtonText]}>See result</Text>
+              </TouchableOpacity>
+            ) : null}
+            {canStart ? (
               <TouchableOpacity
                 style={styles.startButton}
                 activeOpacity={0.85}
                 onPress={() => {
+                  // Starting again returns the attempt already running, so this also resumes
                   const examId = idOf(assignment.exam);
                   const subjectId = idOf(assignment.subject);
                   if (assignment.mode === 'cbt') {
                     navigation.navigate('CBT', { assignmentId: assignment._id, examId, subjectId });
                     return;
                   }
-                  navigation.navigate('Practice', { assignmentId: assignment._id, examId, subjectId, mode: assignment.mode, questionCount: assignment.question_count });
+                  navigation.navigate('Practice', { assignmentId: assignment._id, examId, subjectId, subjectName: nameOf(assignment.subject), questionCount: assignment.question_count });
                 }}
               >
-                <Text style={styles.startButtonText}>Start now</Text>
+                <Text style={styles.startButtonText}>{status === 'in_progress' ? 'Continue' : 'Start now'}</Text>
                 <Ionicons name="arrow-forward" size={16} color={colors.white} />
               </TouchableOpacity>
-            )}
+            ) : null}
           </View>
-        ))
+          );
+        })
       )}
     </ScrollView>
   );
@@ -131,4 +148,6 @@ const makeStyles = (colors) => StyleSheet.create({
   badgeTextPending: { color: colors.amberStrong },
   startButton: { backgroundColor: colors.primaryDark, borderRadius: 12, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', marginTop: 14, flexDirection: 'row', gap: 8 },
   startButtonText: { color: colors.white, fontWeight: '700', fontSize: 14 },
+  resultButton: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  resultButtonText: { color: colors.primaryDark },
 });
