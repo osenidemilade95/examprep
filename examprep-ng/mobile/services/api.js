@@ -13,10 +13,10 @@ export const FALLBACK_API_URL =
 
 const api = axios.create({
   baseURL: `${API_URL}/api/v1`,
-  // The backend runs on Render's free tier and cold-starts for 30-60s after
-  // ~15min idle. 20s was too short and timed out mid-wake, surfacing as a
-  // generic "Registration failed". 60s comfortably covers a cold start.
-  timeout: 60000,
+  // Budget: 30s per attempt. The launch handshake absorbs Render cold starts
+  // (20-60s after ~15min idle) before the user acts; one same-origin retry
+  // still covers a request that lands mid-wake.
+  timeout: 30000,
 });
 
 api.interceptors.request.use(async (config) => {
@@ -43,7 +43,9 @@ api.interceptors.response.use(
       await new Promise((r) => setTimeout(r, 3000));
       return api(cfg);
     }
-    if (!cfg.__fallbackTried && FALLBACK_API_URL) {
+    const isUnreachable =
+      ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET'].includes(err.code) || (!err.response && !err.code);
+    if (!cfg.__fallbackTried && isUnreachable && FALLBACK_API_URL) {
       cfg.__fallbackTried = true;
       cfg.baseURL = FALLBACK_API_URL;
       return api(cfg);
@@ -66,19 +68,19 @@ export const unwrapList = (res, key) => {
 
 // Render free tier sleeps when idle; the first call can take 20-60s while it
 // wakes. Fire this on app launch so the server is awake before the user acts.
-export const pingHealth = () => api.get('/health', { timeout: 45000 }).catch(() => null);
+export const pingHealth = () => api.get('/health', { timeout: 15000 }).catch(() => null);
 
 export const authAPI = {
-  register: (data) => api.post('/auth/register', data),
-  verifyOtp: (email, code) => api.post('/auth/verify-otp', { email, code }),
-  resendOtp: (email) => api.post('/auth/resend-otp', { email }),
-  login: (email, password) => api.post('/auth/login', { email, password }),
-  forgotPassword: (email) => api.post('/auth/forgot-password', { email }),
+  register: (data) => api.post('/auth/register', data, { timeout: 30000 }),
+  verifyOtp: (email, code) => api.post('/auth/verify-otp', { email, code }, { timeout: 30000 }),
+  resendOtp: (email) => api.post('/auth/resend-otp', { email }, { timeout: 30000 }),
+  login: (email, password) => api.post('/auth/login', { email, password }, { timeout: 30000 }),
+  forgotPassword: (email) => api.post('/auth/forgot-password', { email }, { timeout: 30000 }),
   resetPassword: (email, code, new_password) =>
-    api.post('/auth/reset-password', { email, code, new_password }),
+    api.post('/auth/reset-password', { email, code, new_password }, { timeout: 30000 }),
   getMe: () => api.get('/users/me'),
   acceptAdminInvite: (token, full_name, password) =>
-    api.post('/auth/accept-admin-invite', { token, full_name, password }),
+    api.post('/auth/accept-admin-invite', { token, full_name, password }, { timeout: 30000 }),
   completeOnboarding: (exam_id, subject_ids) =>
     api.patch('/users/me/onboarding', { exam_id, subject_ids }),
   updateSettings: (settings) => api.patch('/users/me/settings', settings),
@@ -146,7 +148,7 @@ export const classesAPI = {
   results: (classId, params = {}) => api.get(`/classes/${classId}/results`, { params }),
   exportPath: (classId) => `/classes/${classId}/results/export`,
   resultsExport: (classId) =>
-    api.get(`/classes/${classId}/results/export`, { responseType: 'text', transformResponse: [(data) => data] }),
+    api.get(`/classes/${classId}/results/export`, { responseType: 'text', transformResponse: [(data) => data], timeout: 60000 }),
 };
 
 export const bookmarksAPI = {
@@ -167,7 +169,7 @@ export const teacherAPI = {
   results: (classId, params = {}) => api.get(`/classes/${classId}/results`, { params }),
   exportPath: (classId) => `/classes/${classId}/results/export`,
   resultsExport: (classId) =>
-    api.get(`/classes/${classId}/results/export`, { responseType: 'text', transformResponse: [(data) => data] }),
+    api.get(`/classes/${classId}/results/export`, { responseType: 'text', transformResponse: [(data) => data], timeout: 60000 }),
 };
 
 export const adminAPI = {
@@ -188,7 +190,7 @@ export const adminAPI = {
   bulkQuestions: (csvText) => {
     const form = new FormData();
     form.append('file', new Blob([csvText], { type: 'text/csv' }), 'questions.csv');
-    return api.post('/admin/questions/bulk-csv', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+    return api.post('/admin/questions/bulk-csv', form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
   },
 };
 
