@@ -16,6 +16,9 @@ export default function AdminListScreen({ route, navigation }) {
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
   const [resolution, setResolution] = useState('');
+  const [qSource, setQSource] = useState('');
+  const [qStatus, setQStatus] = useState('');
+  const [qSearch, setQSearch] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
 
   const load = useCallback(async () => {
@@ -26,7 +29,7 @@ export default function AdminListScreen({ route, navigation }) {
       else if (type === 'reports') { res = await adminAPI.reports({ status: 'open', limit: 100 }); key = 'reports'; }
       else if (type === 'activity') { res = await adminAPI.reports({ status: 'resolved', limit: 50 }); key = 'reports'; }
       else if (type === 'payments') { res = await adminAPI.users({ limit: 100 }); key = 'users'; }
-      else if (type === 'questions') { res = await adminAPI.questions({ limit: 100 }); key = 'questions'; }
+      else if (type === 'questions') { res = await adminAPI.questions({ limit: 100, ...(qSource ? { source: qSource } : {}), ...(qStatus ? { status: qStatus } : {}), ...(qSearch.trim() ? { search: qSearch.trim() } : {}) }); key = 'questions'; }
       else if (type === 'students') { res = await adminAPI.users({ role: 'student', limit: 100 }); key = 'users'; }
       else { res = await adminAPI.users({ limit: 100 }); key = 'users'; }
       let list = unwrapList(res, key);
@@ -124,6 +127,30 @@ export default function AdminListScreen({ route, navigation }) {
         </View>
       ) : null}
 
+      {type === 'questions' ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Filter questions</Text>
+          <Text style={styles.cardMeta}>By source — who added them</Text>
+          <View style={styles.btnRow}>
+            {[['', 'All sources'], ['manual', 'Manual'], ['csv', 'CSV import'], ['ai', 'AI bank']].map(([v, label]) => (
+              <TouchableOpacity key={label} style={[styles.chip, qSource === v && styles.chipActive]} onPress={() => setQSource(v)}>
+                <Text style={[styles.chipText, qSource === v && styles.chipTextActive]}>{label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <Text style={styles.cardMeta}>By status</Text>
+          <View style={styles.btnRow}>
+            {[['', 'All'], ['draft', 'Draft'], ['reviewed', 'Reviewed'], ['published', 'Published'], ['flagged', 'Flagged']].map(([v, label]) => (
+              <TouchableOpacity key={label} style={[styles.chip, qStatus === v && styles.chipActive]} onPress={() => setQStatus(v)}>
+                <Text style={[styles.chipText, qStatus === v && styles.chipTextActive]}>{label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <TextInput style={styles.input} value={qSearch} onChangeText={setQSearch} placeholder="Search question text" placeholderTextColor={colors.muted} autoCapitalize="none" />
+          <Btn label="Search" onPress={load} />
+        </View>
+      ) : null}
+
       <View style={styles.topRow}>
         <TouchableOpacity style={styles.refresh} onPress={load}><Text style={styles.refreshText}>Refresh</Text></TouchableOpacity>
         {type === 'questions' ? (
@@ -146,6 +173,18 @@ export default function AdminListScreen({ route, navigation }) {
               {[item.email, item.subject?.name || item.question?.subject?.name, statusOf(item) || item.status, type !== 'questions' && type !== 'reports' && type !== 'activity' ? `${planOf(item).toUpperCase()} · ${isActive(item) ? 'Active' : 'Off'}` : '']
                 .filter(Boolean).join('  ·  ')}
             </Text>
+            {type === 'questions' ? (
+              <Text style={styles.cardMeta}>
+                {[
+                  item.source ? `Source: ${String(item.source).toUpperCase()}` : null,
+                  item.exam?.name || item.exam_name,
+                  item.topic?.name || item.topic_name,
+                  item.year ? String(item.year) : null,
+                  item.created_by?.full_name || item.created_by?.email || item.author_name,
+                  item.version != null ? `v${item.version}` : (item.version_number != null ? `v${item.version_number}` : null),
+                ].filter(Boolean).join('  ·  ')}
+              </Text>
+            ) : null}
             {type === 'reports' || type === 'activity' ? (
               <Text style={styles.cardMeta} numberOfLines={3}>{item.reason || item.question?.stem_text || ''}</Text>
             ) : null}
@@ -199,6 +238,10 @@ const makeStyles = (colors) => StyleSheet.create({
   cardMeta: { color: colors.muted, fontSize: 12, marginTop: 4, lineHeight: 17 },
   input: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: colors.primaryDark, fontSize: 14, marginTop: 10, marginBottom: 10 },
   btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  chipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
+  chipText: { color: colors.textBody, fontSize: 12, fontWeight: '600' },
+  chipTextActive: { color: colors.primaryDark, fontWeight: '700' },
   btn: { borderWidth: 1, borderColor: colors.brand, backgroundColor: colors.primarySoft, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
   btnDanger: { borderColor: colors.danger, backgroundColor: colors.dangerSoft },
   btnText: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' },

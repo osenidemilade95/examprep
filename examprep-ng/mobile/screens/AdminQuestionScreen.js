@@ -91,7 +91,7 @@ export default function AdminQuestionScreen({ route, navigation }) {
     } finally { setAiBusy(false); }
   };
 
-  const submit = async () => {
+  const doSubmit = async () => {
     if (!examId || !subjectId) return Alert.alert('Exam and subject', 'Pick an exam and a subject first.');
     if (!stem.trim()) return Alert.alert('Question text', 'Enter the question.');
     if (!opts.A.trim() || !opts.B.trim()) return Alert.alert('Options', 'Options A and B are required.');
@@ -139,6 +139,23 @@ export default function AdminQuestionScreen({ route, navigation }) {
     }
   };
 
+  const submit = () => {
+    const missing = [];
+    if (!topicId) missing.push('topic');
+    if (!year.trim()) missing.push('exam year');
+    if (!explanation.trim()) missing.push('explanation');
+    if (!opts.C.trim() || !opts.D.trim()) missing.push('options C and D');
+    if (!missing.length) { doSubmit(); return; }
+    Alert.alert(
+      'Save incomplete question?',
+      `The PRD requires every question to have a topic, year, explanation and four options (A to D). Missing: ${missing.join(', ')}. You can still save it as an incomplete draft.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Save draft anyway', onPress: doSubmit },
+      ],
+    );
+  };
+
   const uploadCsv = async () => {
     if (!csv.trim()) return Alert.alert('CSV required', 'Paste CSV rows first (with the header row).');
     setBusy(true);
@@ -184,6 +201,15 @@ export default function AdminQuestionScreen({ route, navigation }) {
       <FigmaInput label="Explanation" value={explanation} onChangeText={setExplanation} placeholder="Why this answer is correct…" multiline />
       {editing ? <FigmaButton title={aiBusy ? 'Drafting…' : 'Draft explanation with AI'} onPress={draftWithAi} loading={aiBusy} /> : null}
       {editing ? <FigmaInput label="Reason for change (optional)" value={reason} onChangeText={setReason} placeholder="e.g. The answer key was wrong" /> : null}
+
+      {editing ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Question details</Text>
+          <Text style={styles.cardMeta}>Source: {String(question.source || 'manual').toUpperCase()} · Status: {question.status || 'draft'}{question.version != null ? ` · Version ${question.version}` : question.version_number != null ? ` · Version ${question.version_number}` : ''}</Text>
+          <Text style={styles.cardMeta}>Added by: {question.created_by?.full_name || question.created_by?.email || question.author_name || 'ExamPrep NG team'}</Text>
+          <Text style={styles.cardMeta}>{[question.exam?.name, question.subject?.name, question.topic?.name, question.year].filter(Boolean).join(' · ')}</Text>
+        </View>
+      ) : null}
 
       <FigmaButton title={editing ? 'Save changes' : 'Save as draft'} onPress={submit} loading={busy} style={{ marginTop: 8 }} />
 
