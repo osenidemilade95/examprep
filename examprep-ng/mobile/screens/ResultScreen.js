@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { bookmarksAPI, sessionAPI, unwrap } from '../services/api';
 import { optionRows, idOf } from '../services/ui';
-import { APP_DOWNLOAD_LINK, resultDeepLink } from '../services/links';
+import { APP_DOWNLOAD_LINK, resultDeepLink, createSharedResult } from '../services/links';
 
 const CONFETTI_COLORS = ['#0866F5', '#2456D8', '#83B7FF', '#F59E0B', '#43A047', '#031D57'];
 
@@ -86,6 +86,7 @@ export default function ResultScreen({ route, navigation }) {
   const [bookmarked, setBookmarked] = useState({});
   const [filter, setFilter] = useState('all');
   const [retakeInfo, setRetakeInfo] = useState(null);
+  const [sharing, setSharing] = useState(false);
   const retakeInfoRef = useRef(null);
 
   useEffect(() => {
@@ -206,13 +207,24 @@ export default function ResultScreen({ route, navigation }) {
       <TouchableOpacity
         style={styles.shareBtn}
         activeOpacity={0.85}
-        onPress={() =>
-          Share.share({
-            message: `I scored ${correct}/${total}${percentage != null ? ` (${percentage}%)` : ''} on ExamPrep NG! ${passed ? 'Practice is paying off.' : 'Reviewing my mistakes and going again.'}\nSee my result in the app: ${resultDeepLink(sessionId || sessionIds?.[0])}\nDownload ExamPrep NG and start practicing: ${APP_DOWNLOAD_LINK}`,
-          }).catch(() => {})
-        }
+        onPress={async () => {
+            if (sharing) return;
+            setSharing(true);
+            let webUrl = resultDeepLink(sessionId || sessionIds?.[0]);
+            try {
+              webUrl = await createSharedResult({
+                name: result?.student_name || result?.user_name || undefined,
+                correct, total, percentage,
+                questions: rows.map((r) => ({ stem: r.stem, selected: r.selected, correct: r.correct, is_correct: r.isCorrect, explanation: r.explanation, topic: r.topic })),
+              });
+            } catch (_) {}
+            setSharing(false);
+            Share.share({
+              message: `I scored ${correct}/${total}${percentage != null ? ` (${percentage}%)` : ''} on ExamPrep NG! ${passed ? 'Practice is paying off.' : 'Reviewing my mistakes and going again.'}\nSee my result: ${webUrl}\nDownload ExamPrep NG and start practicing: ${APP_DOWNLOAD_LINK}`,
+            }).catch(() => {});
+          }}
       >
-        <Text style={styles.shareBtnText}>Share result</Text>
+        <Text style={styles.shareBtnText}>{sharing ? 'Creating link…' : 'Share result'}</Text>
       </TouchableOpacity>
 
       <Text style={styles.sectionTitle}>Answer Review</Text>
