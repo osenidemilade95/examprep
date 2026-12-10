@@ -23,6 +23,8 @@ import { useScreenTheme, useTheme } from '../theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ProfileAvatar from '../components/ProfileAvatar';
 import { pickProfilePhoto, clearProfilePhoto, loadProfilePhoto } from '../services/profilePhoto';
+import { checkForUpdate, downloadAndInstall, currentVersion } from '../services/appUpdate';
+import { APP_DOWNLOAD_LINK } from '../services/links';
 
 export default function SettingsScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
@@ -181,6 +183,20 @@ export default function SettingsScreen({ navigation }) {
         <Row label="Exam and subjects" sublabel="Change your exam or subjects (JAMB max 4)" onPress={() => navigation.navigate('Onboarding', { fromSettings: true })} />
         <Row label="Privacy policy" sublabel="How ExamPrep NG handles your data" onPress={() => navigation.navigate('PrivacyPolicy')} />
         <Row label="Replay app tour" sublabel="See the quick tour again" onPress={() => replayTour?.()} />
+        <Row label="Check for updates" sublabel={`You're on v${currentVersion()}`} onPress={async () => {
+          const found = await checkForUpdate({ force: true });
+          if (!found) { Alert.alert('Up to date', `ExamPrep NG v${currentVersion()} is the latest version.`); return; }
+          Alert.alert(`Update available (v${found.latestVersion})`, 'Download and install it now?', [
+            { text: 'Later', style: 'cancel' },
+            { text: 'Download', onPress: async () => {
+              const res = await downloadAndInstall(found.apkUrl, () => {}).catch(() => ({ ok: false }));
+              if (!res.ok) Alert.alert('Update failed', 'Could not start the installer. Allow installs from ExamPrep NG in Settings, or download manually.', [
+                { text: 'Open download page', onPress: () => Linking.openURL(APP_DOWNLOAD_LINK).catch(() => {}) },
+                { text: 'Close' },
+              ]);
+            } },
+          ]);
+        }} />
       </View>
       ) : null}
 

@@ -2,7 +2,7 @@
   "expo": {
     "name": "ExamPrep NG",
     "slug": "examprep-ng",
-    "version": "1.0.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "splash": {
@@ -28,7 +28,8 @@
       "package": "com.examprep.ng",
       "permissions": [
         "android.permission.READ_CONTACTS"
-      ]
+      ],
+      "versionCode": 3
     },
     "plugins": [
       [
@@ -54,6 +55,7 @@
       }
     },
     "owner": "pelumixs-team",
-    "scheme": "examprepng"
+    "scheme": "examprepng",
+    "runtimeVersion": "1.2.0"
   }
 }

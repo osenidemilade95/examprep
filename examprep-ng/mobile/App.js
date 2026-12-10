@@ -54,6 +54,7 @@ import PrivacyPolicyScreen from './screens/PrivacyPolicyScreen';
 import AcceptInviteScreen from './screens/AcceptInviteScreen';
 import VerifyEmailScreen from './screens/VerifyEmailScreen';
 import AppTour from './components/AppTour';
+import UpdatePrompt from './components/UpdatePrompt';
 import { hasSeenTour, markTourSeen } from './services/tour';
 import SimpleInfoScreen from './screens/SimpleInfoScreen';
 import CreateClassScreen from './screens/CreateClassScreen';
@@ -704,6 +705,7 @@ function AppShell() {
               </AppErrorBoundary>
             </NavigationContainer>
           <AppTour visible={tourVisible} role={user?.role} onDone={closeTour} />
+          <UpdatePrompt />
           </View>
           <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.ink} />
           {idleBox}
