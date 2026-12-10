@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useContext, useRef, useCallback } from 'react';
 import { useScreenTheme } from '../theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   View,
   Text,
@@ -32,6 +33,7 @@ const formatTime = (seconds) => {
 
 export default function CBTScreen({ route, navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
+  const insets = useSafeAreaInsets();
   const { user, setSessionActive } = useContext(AuthContext);
   const onScroll = useTabBarScroll();
   const params = route.params || {};
@@ -666,7 +668,7 @@ export default function CBTScreen({ route, navigation }) {
           </View>
         ) : null}
 
-        <View style={styles.navBar}>
+        <View style={[styles.navBar, { paddingBottom: 12 + insets.bottom }]}>
           <TouchableOpacity activeOpacity={0.8} style={[styles.navBtn, styles.navBtnGhost, currentQ === 0 && styles.navBtnDisabled]} onPress={() => setCurrentQ(Math.max(0, currentQ - 1))} disabled={currentQ === 0}>
             <Text style={[styles.navBtnText, styles.navBtnTextGhost]}>Prev</Text>
           </TouchableOpacity>

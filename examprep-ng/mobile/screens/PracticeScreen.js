@@ -12,6 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useScreenTheme } from '../theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthContext } from '../App';
 import { catalogAPI, sessionAPI, unwrap, unwrapList } from '../services/api';
 import { applySessionDnd } from '../services/focusDnd';
@@ -24,6 +25,7 @@ import FigmaButton from '../components/FigmaButton';
 
 export default function PracticeScreen({ route, navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
+  const insets = useSafeAreaInsets();
   const { user, setSessionActive } = useContext(AuthContext);
   const params = route.params || {};
   const initialTopicId = params.topicId || null;
@@ -311,7 +313,7 @@ export default function PracticeScreen({ route, navigation }) {
         </ScrollView>
 
         {feedback && (
-          <View style={[styles.feedback, feedback.isCorrect ? styles.feedbackCorrect : styles.feedbackWrong]}>
+          <View style={[styles.feedback, feedback.isCorrect ? styles.feedbackCorrect : styles.feedbackWrong, { paddingBottom: 16 + insets.bottom }]}>
             <Text style={styles.feedbackTitle}>{feedback.isCorrect ? 'Correct!' : 'Not quite'}</Text>
             {feedback.correctAnswer ? <Text style={styles.explanation}>Correct answer: {feedback.correctAnswer}</Text> : null}
             {feedback.explanation ? <Text style={styles.explanation}>{feedback.explanation}</Text> : null}
