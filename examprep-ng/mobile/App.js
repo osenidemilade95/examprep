@@ -331,6 +331,21 @@ function AppShell() {
     lastActivityRef.current = Date.now();
   }, [closeIdleBox]);
 
+  useEffect(() => {
+    if (!user || loading) return undefined;
+    let active = true;
+    (async () => {
+      const seen = await hasSeenTour(user.role);
+      if (active && !seen) setTourVisible(true);
+    })();
+    return () => { active = false; };
+  }, [user, loading]);
+
+  const closeTour = useCallback(async () => {
+    setTourVisible(false);
+    await markTourSeen(user?.role);
+  }, [user?.role]);
+
   const logoutRef = useRef(() => {});
   useEffect(() => { logoutRef.current = logout; });
   useEffect(() => {
@@ -545,21 +560,6 @@ function AppShell() {
       </View>
     );
   }
-
-  useEffect(() => {
-    if (!user || loading) return undefined;
-    let active = true;
-    (async () => {
-      const seen = await hasSeenTour(user.role);
-      if (active && !seen) setTourVisible(true);
-    })();
-    return () => { active = false; };
-  }, [user, loading]);
-
-  const closeTour = useCallback(async () => {
-    setTourVisible(false);
-    await markTourSeen(user?.role);
-  }, [user?.role]);
 
   const authValue = {
     login,

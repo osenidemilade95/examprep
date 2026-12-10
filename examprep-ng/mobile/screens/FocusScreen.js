@@ -239,8 +239,10 @@ export default function FocusScreen() {
   };
 
   const openDndSettings = () => {
-    const mod = NativeModules.FocusDnd;
-    if (mod?.openPolicyAccessSettings) { mod.openPolicyAccessSettings(); return; }
+    try {
+      const mod = NativeModules.FocusDnd;
+      if (mod?.openPolicyAccessSettings) { mod.openPolicyAccessSettings(); return; }
+    } catch (_) {}
     Alert.alert('Do Not Disturb settings', 'Open your phone Settings > Sound > Do Not Disturb, then allow priority interruptions for calls and messages from your focus list.');
   };
 

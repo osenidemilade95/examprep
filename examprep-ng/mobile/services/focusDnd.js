@@ -26,3 +26,7 @@ export const setSecureCapture = async (enabled) => {
     if (mod?.setSecureEnabled) await mod.setSecureEnabled(Boolean(enabled));
   } catch (_) {}
 };
+
+export const focusDndAvailable = () => {
+  try { return Boolean(NativeModules.FocusDnd); } catch (_) { return false; }
+};
