@@ -64,6 +64,10 @@ export default function StudentPerformanceScreen({ route }) {
     finally { setDownloading(false); }
   };
 
+  const completedStudents = (data?.assignments || []).flatMap((a) => (a.students || []).filter((s) => s.status === 'completed' && s.percentage != null));
+  const topStudent = completedStudents.reduce((best, s) => (best == null || Number(s.percentage) > Number(best.percentage) ? s : best), null);
+  const avgScore = completedStudents.length ? Math.round(completedStudents.reduce((sum, s) => sum + Number(s.percentage || 0), 0) / completedStudents.length) : null;
+
   const scoreColor = (p) => (p >= 70 ? colors.success : p >= 50 ? colors.amberStrong : colors.danger);
   const tone = { grey: colors.surfaceAlt, amber: colors.amberSoft || colors.surfaceAlt, green: colors.successSoft, red: colors.dangerSoft || colors.surfaceAlt };
 
@@ -89,6 +93,21 @@ export default function StudentPerformanceScreen({ route }) {
         <>
           <DownloadButton onPress={download} busy={downloading} colors={colors} styles={styles} />
 
+          {completedStudents.length ? (
+            <View style={styles.topRow}>
+              <View style={styles.topCard}>
+                <Text style={styles.topLabel}>Top performer</Text>
+                <Text style={styles.topName}>{topStudent?.full_name || '—'}</Text>
+                <Text style={styles.topScore}>{topStudent ? `${Math.round(topStudent.percentage)}%` : '—'}</Text>
+              </View>
+              <View style={styles.topCard}>
+                <Text style={styles.topLabel}>Class average</Text>
+                <Text style={styles.topName}>{avgScore != null ? `${avgScore}%` : '—'}</Text>
+                <Text style={styles.topMeta}>{completedStudents.length} completed attempt{completedStudents.length === 1 ? '' : 's'}</Text>
+              </View>
+            </View>
+          ) : null}
+
           <Text style={styles.section}>Weak topics</Text>
           <View style={styles.box}>
             {data.weak_topics?.length ? data.weak_topics.map((w) => (
@@ -110,7 +129,7 @@ export default function StudentPerformanceScreen({ route }) {
                 <View style={styles.summaryItem}><Text style={styles.summaryValue}>{a.completed_count}/{a.student_count}</Text><Text style={styles.muted}>Completed</Text></View>
                 <View style={styles.summaryItem}><Text style={styles.summaryValue}>{a.average_percentage == null ? '-' : `${Math.round(a.average_percentage)}%`}</Text><Text style={styles.muted}>Average</Text></View>
               </View>
-              {a.students.length === 0 ? <Text style={styles.muted}>No students were in the class before the deadline.</Text> : a.students.map((s) => {
+              {!(a.students || []).length ? <Text style={styles.muted}>No students were in the class before the deadline.</Text> : (a.students || []).map((s) => {
                 const status = STATUS[s.status] || STATUS.not_started;
                 const done = s.status === 'completed';
                 return (
@@ -150,24 +169,30 @@ function DownloadButton({ onPress, busy, colors, styles }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white, padding: 16 },
+  container: { flex: 1, backgroundColor: colors.surface, padding: 16 },
   eyebrow: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 8 },
   title: { fontSize: 28, fontWeight: '700', color: colors.primaryDark, marginBottom: 4 },
   subtext: { color: colors.muted, fontSize: 13, lineHeight: 20, marginBottom: 16 },
   error: { color: colors.danger, fontSize: 13, marginBottom: 12 },
   muted: { color: colors.muted, fontSize: 12 },
-  chip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  chip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   chipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
   chipText: { color: colors.textBody, fontSize: 13, fontWeight: '500' },
   chipTextActive: { color: colors.primaryDark, fontWeight: '700' },
   download: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: colors.brand, marginBottom: 6 },
+  topRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  topCard: { flex: 1, backgroundColor: colors.primarySoft, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.lineSoft },
+  topLabel: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' },
+  topName: { color: colors.primaryDark, fontSize: 16, fontWeight: '700', marginTop: 6 },
+  topScore: { color: colors.successDeep, fontSize: 22, fontWeight: '800', marginTop: 2 },
+  topMeta: { color: colors.muted, fontSize: 12, marginTop: 2 },
   downloadText: { color: colors.brand, fontSize: 14, fontWeight: '700' },
   section: { fontSize: 18, fontWeight: '700', color: colors.primaryDark, marginTop: 14, marginBottom: 10 },
   box: { backgroundColor: colors.surfaceAlt, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: colors.line, gap: 8, alignItems: 'stretch' },
   weakRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   weakName: { color: colors.primaryDark, fontSize: 14, fontWeight: '700', flex: 1 },
   weakCount: { color: colors.primaryDark, fontSize: 13 },
-  card: { backgroundColor: colors.white, borderRadius: 16, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: colors.line },
+  card: { backgroundColor: colors.surface, borderRadius: 16, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: colors.line },
   cardTitle: { color: colors.primaryDark, fontSize: 15, fontWeight: '700' },
   cardMeta: { color: colors.muted, fontSize: 12, marginTop: 4 },
   summary: { flexDirection: 'row', gap: 24, marginVertical: 12 },

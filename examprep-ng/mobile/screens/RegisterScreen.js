@@ -1,4 +1,4 @@
-import React, { useContext, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -25,7 +25,7 @@ const err = (e, fallback) => {
   return fallback;
 };
 
-export default function RegisterScreen({ navigation }) {
+export default function RegisterScreen({ navigation, route }) {
   const { colors, styles } = useScreenTheme(makeStyles);
 
   const [step, setStep] = useState('details'); // details | otp
@@ -34,29 +34,50 @@ export default function RegisterScreen({ navigation }) {
     email: '',
     phone: '',
     password: '',
-    role: 'student',
+    role: route?.params?.role === 'teacher' ? 'teacher' : 'student',
   });
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
+  const [slowHint, setSlowHint] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
   const [notice, setNotice] = useState(null); // { text, ok }
   const inputs = useRef([]);
   const code = digits.join('');
 
+  useEffect(() => {
+    if (resendIn <= 0) return undefined;
+    const id = setTimeout(() => setResendIn((v) => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(id);
+  }, [resendIn]);
+
+  useEffect(() => {
+    if (!loading) { setSlowHint(false); return undefined; }
+    const id = setTimeout(() => setSlowHint(true), 8000);
+    return () => clearTimeout(id);
+  }, [loading]);
+
   const submitDetails = async () => {
     setNotice(null);
-    if (!form.full_name || !form.email || !form.phone || !form.password) {
-      setNotice({ text: 'Please fill all fields.', ok: false });
+    if (!form.full_name.trim() || !form.email.trim() || !form.password) {
+      setNotice({ text: 'Please enter your name, email and password.', ok: false });
       return;
     }
-    if (form.password.length < 8) {
-      setNotice({ text: 'Password must be at least 8 characters.', ok: false });
+    if (form.password.length < 8 || !/[A-Za-z]/.test(form.password) || !/\d/.test(form.password)) {
+      setNotice({ text: 'Password must be at least 8 characters, with a letter and a number.', ok: false });
       return;
     }
     setLoading(true);
     try {
-      await authAPI.register(form);
+      await authAPI.register({
+        full_name: form.full_name.trim(),
+        email: form.email.trim().toLowerCase(),
+        password: form.password,
+        ...(form.phone.trim() ? { phone: form.phone.trim() } : {}),
+        role: form.role || 'student',
+      });
       setNotice({ text: `We sent a 6-digit code to ${form.email}.`, ok: true });
       setStep('otp');
+      setResendIn(30);
     } catch (e) {
       setNotice({ text: err(e, 'Registration failed. Please try again.'), ok: false });
     } finally {
@@ -113,7 +134,8 @@ export default function RegisterScreen({ navigation }) {
   const resendCode = async () => {
     setNotice(null);
     try {
-      await authAPI.resendOtp(form.email.trim());
+      await authAPI.resendOtp(form.email.trim().toLowerCase());
+      setResendIn(30);
       setNotice({ text: 'A fresh code is on its way. Check your email.', ok: true });
     } catch (e) {
       setNotice({ text: err(e, 'Could not resend the code.'), ok: false });
@@ -121,16 +143,14 @@ export default function RegisterScreen({ navigation }) {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.white }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.surface }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.top}>
           <BrandMark width={250} height={62} style={styles.logo} />
           <Text style={styles.title}>{step === 'otp' ? 'Enter Verification Code' : 'Create Account'}</Text>
-          <Text style={styles.subtitle}>
-            {step === 'otp'
-              ? "We’ve sent a 6-digit code to your email"
-              : 'Must be at least 8 characters'}
-          </Text>
+          {step === 'otp' ? (
+            <Text style={styles.subtitle}>We’ve sent a 6-digit code to your email</Text>
+          ) : null}
         </View>
 
         {notice ? (
@@ -161,13 +181,28 @@ export default function RegisterScreen({ navigation }) {
               ))}
             </View>
             <FigmaButton title="Verify & Continue" onPress={submitOtp} loading={loading} style={styles.cta} />
-            <TouchableOpacity style={styles.link} onPress={resendCode} disabled={loading}>
-              <Text style={styles.linkText}>Resend code</Text>
+            {slowHint ? <Text style={styles.hint}>Still waking the server — the first load can take up to a minute. Keep this screen open.</Text> : null}
+            <TouchableOpacity style={styles.link} onPress={resendCode} disabled={loading || resendIn > 0}>
+              <Text style={[styles.linkText, resendIn > 0 && styles.linkDisabled]}>{resendIn > 0 ? `Resend code in ${resendIn}s` : 'Resend code'}</Text>
             </TouchableOpacity>
 
           </>
         ) : (
           <>
+            <Text style={styles.roleLabel}>I am a</Text>
+            <View style={styles.roleRow}>
+              {['student', 'teacher'].map((r) => {
+                const active = form.role === r;
+                return (
+                  <TouchableOpacity key={r} onPress={() => setForm((s) => ({ ...s, role: r }))} style={[styles.roleChip, active && styles.roleChipActive]} accessibilityRole="radio" accessibilityState={{ selected: active }}>
+                    <Text style={[styles.roleChipText, active && styles.roleChipTextActive]}>{r === 'student' ? 'Student' : 'Teacher'}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {form.role === 'teacher' ? (
+              <Text style={styles.hint}>Teacher accounts start in review. An admin approves them before classes unlock — you'll be emailed the outcome.</Text>
+            ) : null}
             <FigmaInput
               label="Username"
               value={form.full_name}
@@ -183,7 +218,7 @@ export default function RegisterScreen({ navigation }) {
               keyboardType="email-address"
             />
             <FigmaInput
-              label="Phone Number"
+              label="Phone Number (optional)"
               value={form.phone}
               onChangeText={(v) => setForm((s) => ({ ...s, phone: v }))}
               placeholder="Enter your phone number"
@@ -197,7 +232,9 @@ export default function RegisterScreen({ navigation }) {
               placeholder="Enter your password"
               secureTextEntry
             />
+            <Text style={styles.hint}>At least 8 characters, with a letter and a number</Text>
             <FigmaButton title="Create Account" onPress={submitDetails} loading={loading} style={styles.cta} />
+            {slowHint ? <Text style={styles.hint}>Still waking the server — the first load can take up to a minute. Keep this screen open.</Text> : null}
             <TouchableOpacity onPress={() => navigation.navigate('Login')} style={styles.link}>
               <Text style={styles.linkText}>
                 I already have an account? <Text style={styles.linkAccent}>Log in</Text>
@@ -214,7 +251,7 @@ const makeStyles = (colors) =>
   StyleSheet.create({
     content: {
       flexGrow: 1,
-      backgroundColor: colors.white,
+      backgroundColor: colors.surface,
       paddingHorizontal: 24,
       paddingTop: 56,
       paddingBottom: 32,
@@ -223,6 +260,13 @@ const makeStyles = (colors) =>
     logo: { marginBottom: 24 },
     title: { fontSize: 36, lineHeight: 44, fontWeight: '700', color: colors.primaryDark, marginBottom: 10, textAlign: 'center' },
     subtitle: { fontSize: 13, lineHeight: 20, color: colors.textBody, textAlign: 'center', paddingHorizontal: 12 },
+  hint: { color: colors.muted, fontSize: 12, marginTop: -6, marginBottom: 4, paddingHorizontal: 2 },
+  roleLabel: { color: colors.primaryDark, fontSize: 14, fontWeight: '600', marginBottom: 8 },
+  roleRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  roleChip: { flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  roleChipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
+  roleChipText: { color: colors.textBody, fontSize: 14, fontWeight: '600' },
+  roleChipTextActive: { color: colors.primaryDark, fontWeight: '700' },
     notice: { backgroundColor: colors.dangerSoft, borderLeftWidth: 3, borderLeftColor: colors.danger, padding: 12, borderRadius: 8, marginBottom: 16 },
     noticeOk: { backgroundColor: colors.primarySoft, borderLeftColor: colors.brand },
     noticeText: { color: colors.danger, fontSize: 13, lineHeight: 18 },
@@ -230,6 +274,7 @@ const makeStyles = (colors) =>
     cta: { marginTop: 10 },
     link: { marginTop: 18, alignItems: 'center' },
     linkText: { color: colors.textBody, fontSize: 14 },
+  linkDisabled: { color: colors.faint },
     linkAccent: { color: colors.brand, fontWeight: '700' },
     codeRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginVertical: 16 },
     codeBox: {
@@ -238,7 +283,7 @@ const makeStyles = (colors) =>
       borderRadius: 12,
       borderWidth: 1,
       borderColor: colors.line,
-      backgroundColor: colors.white,
+      backgroundColor: colors.surface,
       color: colors.primaryDark,
       fontSize: 20,
       fontWeight: '700',

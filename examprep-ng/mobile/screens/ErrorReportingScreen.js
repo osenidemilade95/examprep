@@ -24,7 +24,6 @@ export default function ErrorReportingScreen({ navigation, route }) {
     try {
       await reportsAPI.reportQuestion(questionId, reason.slice(0, 1000));
       setSent(true);
-      Alert.alert('Report sent', 'Thank you. An admin will review this question.', [{ text: 'OK', onPress: () => navigation.goBack() }]);
     } catch (e) {
       const msg = e?.response?.data?.error?.message || 'Could not send report. Please try again.';
       Alert.alert('Report not sent', msg);
@@ -32,6 +31,19 @@ export default function ErrorReportingScreen({ navigation, route }) {
       setLoading(false);
     }
   };
+
+  if (sent) {
+    return (
+      <View style={styles.container}>
+        <View style={[styles.iconWrap, { backgroundColor: colors.successSoft }]}>
+          <Ionicons name="checkmark" size={34} color={colors.successDeep} />
+        </View>
+        <Text style={styles.title}>Report Sent!</Text>
+        <Text style={styles.subtext}>Thank you. Your report has been received. An admin will review this question and email you the outcome.</Text>
+        <FigmaButton title="Done" onPress={() => navigation.goBack()} style={{ marginTop: 8 }} />
+      </View>
+    );
+  }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
@@ -54,7 +66,7 @@ export default function ErrorReportingScreen({ navigation, route }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white, padding: 16 },
+  container: { flex: 1, backgroundColor: colors.surface, padding: 16 },
   iconWrap: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.amberSoft, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginTop: 20, marginBottom: 16 },
   title: { fontSize: 30, fontWeight: '700', color: colors.primaryDark, marginBottom: 8, textAlign: 'center' },
   subtext: { color: colors.muted, fontSize: 13, lineHeight: 20, marginBottom: 20, textAlign: 'center' },

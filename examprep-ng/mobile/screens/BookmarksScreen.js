@@ -89,14 +89,14 @@ export default function BookmarksScreen() {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white, padding: 16 },
+  container: { flex: 1, backgroundColor: colors.surface, padding: 16 },
   eyebrow: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 8 },
   title: { fontSize: 30, fontWeight: '700', color: colors.primaryDark, marginBottom: 4 },
   subtext: { color: colors.muted, fontSize: 13, lineHeight: 20, marginBottom: 16 },
   empty: { backgroundColor: colors.surfaceAlt, borderRadius: 16, padding: 28, alignItems: 'center', borderWidth: 1, borderColor: colors.line, marginTop: 10 },
   emptyTitle: { color: colors.primaryDark, fontSize: 17, fontWeight: '700', marginTop: 10, marginBottom: 6 },
   emptyText: { color: colors.muted, textAlign: 'center', lineHeight: 20 },
-  card: { flexDirection: 'row', backgroundColor: colors.white, borderRadius: 16, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: colors.line },
+  card: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: 16, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: colors.line },
   meta: { color: colors.brand, fontSize: 12, fontWeight: '600', marginBottom: 6 },
   question: { color: colors.primaryDark, fontSize: 14, lineHeight: 21 },
   removeBtn: { paddingLeft: 12, paddingTop: 2 },

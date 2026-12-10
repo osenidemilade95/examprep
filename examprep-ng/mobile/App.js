@@ -6,15 +6,16 @@ import React, {
   useRef,
   createContext,
 } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform, AppState, Modal } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Platform, AppState, Modal, ActivityIndicator, Animated, Easing } from 'react-native';
 import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import * as SecureStore from 'expo-secure-store';
+import { tokenStore } from './services/tokenStore';
 import * as Network from 'expo-network';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemeProvider, useScreenTheme, useTheme } from './theme';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import BrandMark from './components/BrandMark';
 
 import LoginScreen from './screens/LoginScreen';
@@ -37,7 +38,6 @@ import BookmarksScreen from './screens/BookmarksScreen';
 import ProgressScreen from './screens/ProgressScreen';
 import AnalyticsScreen from './screens/AnalyticsScreen';
 import PremiumScreen from './screens/PremiumScreen';
-import CardPaymentScreen from './screens/CardPaymentScreen';
 import SyllabusScreen from './screens/SyllabusScreen';
 import ErrorReportingScreen from './screens/ErrorReportingScreen';
 import TeacherDashboardScreen from './screens/TeacherDashboardScreen';
@@ -47,15 +47,39 @@ import StudentPerformanceScreen from './screens/StudentPerformanceScreen';
 import AdminDashboardScreen from './screens/AdminDashboardScreen';
 import AdminListScreen from './screens/AdminListScreen';
 import AdminAnalyticsScreen from './screens/AdminAnalyticsScreen';
+import AdminProfileScreen from './screens/AdminProfileScreen';
+import AdminQuestionScreen from './screens/AdminQuestionScreen';
+import AdminSettingsScreen from './screens/AdminSettingsScreen';
+import PrivacyPolicyScreen from './screens/PrivacyPolicyScreen';
+import AcceptInviteScreen from './screens/AcceptInviteScreen';
+import VerifyEmailScreen from './screens/VerifyEmailScreen';
+import AppTour from './components/AppTour';
+import UpdatePrompt from './components/UpdatePrompt';
+import { hasSeenTour, markTourSeen } from './services/tour';
 import SimpleInfoScreen from './screens/SimpleInfoScreen';
 import CreateClassScreen from './screens/CreateClassScreen';
 import TeacherLoginScreen from './screens/TeacherLoginScreen';
 
-import { authAPI, API_URL } from './services/api';
+import { authAPI, API_URL, pingHealth } from './services/api';
 import { needsStudentOnboarding } from './services/authGate';
 import { confirmAction } from './services/ui';
 
 export const AuthContext = createContext();
+
+// Swipe-to-hide tab bar: screens report scroll direction through useTabBarScroll.
+export const TabBarVisibilityContext = createContext({ hidden: false, setHidden: () => {} });
+
+export function useTabBarScroll() {
+  const ctx = useContext(TabBarVisibilityContext);
+  const lastY = useRef(0);
+  return useCallback((e) => {
+    const y = e?.nativeEvent?.contentOffset?.y ?? 0;
+    const prev = lastY.current;
+    lastY.current = y;
+    if (y > 140 && y > prev + 6) ctx.setHidden(true);
+    else if (y < prev - 6) ctx.setHidden(false);
+  }, [ctx]);
+}
 
 const Stack = createStackNavigator();
 
@@ -70,13 +94,6 @@ const TABS = [
     component: DashboardScreen,
     icon: 'home',
     iconActive: 'home',
-  },
-  {
-    name: 'Practice',
-    label: 'Practice',
-    component: PracticeScreen,
-    icon: 'bulb',
-    iconActive: 'bulb',
   },
   {
     name: 'CBT',
@@ -101,12 +118,43 @@ const TABS = [
   },
 ];
 
+class AppErrorBoundary extends React.Component {
+  state = { error: null };
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error) { console.warn('AppErrorBoundary', error); }
+  render() {
+    if (this.state.error) {
+      return (
+        <View style={{ flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 }}>
+          <Text style={{ color: '#031D57', fontSize: 22, fontWeight: '700', textAlign: 'center' }}>Something went wrong</Text>
+          <Text style={{ color: '#252B38', fontSize: 14, lineHeight: 22, textAlign: 'center', marginTop: 12 }}>
+            The app hit an unexpected error. Your progress is saved on the server — try again, and if it keeps happening, log out and back in.
+          </Text>
+          <TouchableOpacity
+            onPress={() => this.setState({ error: null })}
+            style={{ backgroundColor: '#0866F5', borderRadius: 12, paddingHorizontal: 28, paddingVertical: 13, marginTop: 24 }}
+          >
+            <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '700' }}>Try again</Text>
+          </TouchableOpacity>
+          {this.props.onReset ? (
+            <TouchableOpacity onPress={this.props.onReset} style={{ marginTop: 14, paddingVertical: 8 }}>
+              <Text style={{ color: '#0866F5', fontSize: 14, fontWeight: '600' }}>Log out</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function MainTabs() {
   const { colors, styles } = useScreenTheme(makeStyles);
   const { user, sessionActive } = useContext(AuthContext);
   const role = user?.role;
   // Focus Mode hides the tab bar during practice and mocks
   const hideTabs = Boolean(user?.focus_mode_enabled && sessionActive);
+  const [tabHidden, setTabHidden] = useState(false);
   const tabs = role === 'admin' ? [
     { name: 'AdminHome', label: 'Home', component: AdminDashboardScreen, icon: 'grid-outline', iconActive: 'grid' },
     { name: 'Analytics', label: 'Analytics', component: AdminAnalyticsScreen, icon: 'stats-chart-outline', iconActive: 'stats-chart' },
@@ -117,19 +165,20 @@ function MainTabs() {
     { name: 'Settings', label: 'Settings', component: SettingsScreen, icon: 'settings-outline', iconActive: 'settings' },
   ] : TABS;
   return (
+    <TabBarVisibilityContext.Provider value={{ hidden: tabHidden, setHidden: setTabHidden }}>
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.brand,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
-          backgroundColor: colors.white,
+          backgroundColor: colors.surface,
           borderTopWidth: 1,
           borderTopColor: colors.line,
           height: 68,
           paddingBottom: 8,
           paddingTop: 8,
-          ...(hideTabs ? { display: 'none' } : {}),
+          ...(hideTabs || tabHidden ? { display: 'none' } : {}),
         },
         tabBarLabelStyle: {
           fontSize: 10,
@@ -158,6 +207,7 @@ function MainTabs() {
         />
       ))}
     </Tab.Navigator>
+    </TabBarVisibilityContext.Provider>
   );
 }
 
@@ -197,7 +247,7 @@ function OfflineTabs({ onRetry }) {
         tabBarActiveTintColor: colors.brand,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
-          backgroundColor: colors.white,
+          backgroundColor: colors.surface,
           borderTopWidth: 1,
           borderTopColor: colors.line,
           height: 68,
@@ -247,12 +297,20 @@ function OfflineShell({ onRetry }) {
 function AppShell() {
   const { colors, styles } = useScreenTheme(makeStyles);
   const { isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+  const shellPad = { paddingTop: insets.top, paddingBottom: insets.bottom };
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [serverReady, setServerReady] = useState(false);
+  const [slowConnect, setSlowConnect] = useState(false);
+  const [gateFailed, setGateFailed] = useState(false);
+  const [gateAttempt, setGateAttempt] = useState(0);
   const [isOffline, setIsOffline] = useState(false);
   const [flash, setFlash] = useState('');
   const [sessionActive, setSessionActive] = useState(false);
+  const [tourVisible, setTourVisible] = useState(false);
+  const tourReplayRef = useRef(0);
   // Like the web: warn after 15 idle minutes, log out 1 minute later
   const lastActivityRef = useRef(Date.now());
   const idleOpenRef = useRef(false);
@@ -273,6 +331,21 @@ function AppShell() {
     closeIdleBox();
     lastActivityRef.current = Date.now();
   }, [closeIdleBox]);
+
+  useEffect(() => {
+    if (!user || loading) return undefined;
+    let active = true;
+    (async () => {
+      const seen = await hasSeenTour(user.role);
+      if (active && !seen) setTourVisible(true);
+    })();
+    return () => { active = false; };
+  }, [user, loading]);
+
+  const closeTour = useCallback(async () => {
+    setTourVisible(false);
+    await markTourSeen(user?.role);
+  }, [user?.role]);
 
   const logoutRef = useRef(() => {});
   useEffect(() => { logoutRef.current = logout; });
@@ -314,19 +387,39 @@ function AppShell() {
   const checkNetwork = useCallback(async () => {
     try {
       const state = await Network.getNetworkStateAsync();
-      setIsOffline(!state.isConnected || state.isInternetReachable === false);
+      setIsOffline(state.isConnected === false);
     } catch (_) {
-      // A failed probe means we cannot trust live data; use the no-internet state.
-      setIsOffline(true);
+      // Probe failed but the radio may still work; let real API calls decide.
+      setIsOffline(false);
     }
   }, []);
+
+  useEffect(() => {
+    // Handshake gate: wake the sleeping backend and hold a connecting screen
+    // until it answers, so no screen sits on a dead-feeling spinner.
+    let active = true;
+    const startedAt = Date.now();
+    setSlowConnect(false);
+    const slowTimer = setTimeout(() => { if (active) setSlowConnect(true); }, 10000);
+    (async () => {
+      while (active) {
+        const res = await pingHealth();
+        if (!active) return;
+        const status = res?.data?.data?.status || res?.data?.status;
+        if (status === 'ok') { setServerReady(true); return; }
+        if (Date.now() - startedAt > 75000) { setGateFailed(true); return; }
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    })();
+    return () => { active = false; clearTimeout(slowTimer); };
+  }, [gateAttempt]);
 
   useEffect(() => {
     let active = true;
     checkNetwork();
     const subscription = Network.addNetworkStateListener?.((state) => {
       if (active) {
-        setIsOffline(!state.isConnected || state.isInternetReachable === false);
+        setIsOffline(state.isConnected === false);
       }
     });
     const interval = setInterval(checkNetwork, 10000);
@@ -341,14 +434,14 @@ function AppShell() {
     let active = true;
     (async () => {
       try {
-        const savedToken = await SecureStore.getItemAsync('token');
+        const savedToken = await tokenStore.get();
         if (savedToken && active) {
           setToken(savedToken);
           const res = await authAPI.getMe();
           if (active) setUser(res?.data?.data?.user || null);
         }
       } catch (_) {
-        await SecureStore.deleteItemAsync('token').catch(() => {});
+        await tokenStore.remove().catch(() => {});
         if (active) {
           setToken(null);
           setUser(null);
@@ -363,7 +456,7 @@ function AppShell() {
   }, []);
 
   const login = async (newToken, newUser) => {
-    await SecureStore.setItemAsync('token', newToken);
+    await tokenStore.set(newToken);
     setToken(newToken);
     setUser(newUser);
     // Auth responses can carry an older user shape. /users/me decides both
@@ -378,8 +471,8 @@ function AppShell() {
   };
 
   const logout = async () => {
-    const savedToken = await SecureStore.getItemAsync('token');
-    await SecureStore.deleteItemAsync('token');
+    const savedToken = await tokenStore.get();
+    await tokenStore.remove();
     setToken(null);
     setUser(null);
     setFlash('');
@@ -403,7 +496,9 @@ function AppShell() {
       const fresh = res?.data?.data?.user;
       if (fresh) setUser(fresh);
       return fresh;
-    } catch (_) {
+    } catch (err) {
+      // Expired/revoked token: end the dead session instead of stranding the user.
+      if (err?.response?.status === 401) await logout();
       return null;
     }
   };
@@ -415,6 +510,54 @@ function AppShell() {
         <Text style={styles.loadingTitle}>ExamPrep NG</Text>
         <Text style={styles.loadingHint}>Getting your exams ready…</Text>
         <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.ink} />
+      </View>
+    );
+  }
+
+  if (!serverReady && !isOffline) {
+    return (
+      <View style={styles.gate}>
+        <BrandMark width={250} height={62} style={{ marginBottom: 36 }} />
+        <ActivityIndicator size="large" color={colors.brand} />
+        <Text style={styles.gateTitle}>{gateFailed ? "Couldn't connect to the server" : 'Connecting to ExamPrep NG'}</Text>
+        <Text style={styles.gateText}>
+          {gateFailed
+            ? 'The exam server did not answer. Check your connection, then try again — the first load after a long idle can take up to a minute.'
+            : slowConnect
+              ? 'Still connecting — the server is waking up. This can take up to a minute the first time.'
+              : 'Waking the exam server. This can take a few seconds.'}
+        </Text>
+        {gateFailed ? (
+          <>
+            <TouchableOpacity style={styles.gateRetry} onPress={() => { setGateFailed(false); setGateAttempt((a) => a + 1); }}>
+              <Text style={styles.gateRetryText}>Try again</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setServerReady(true)} style={{ marginTop: 14, paddingVertical: 8 }}>
+              <Text style={styles.gateContinue}>Continue anyway</Text>
+            </TouchableOpacity>
+          </>
+        ) : null}
+        <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.white} />
+      </View>
+    );
+  }
+
+  if (user && user.is_active === false) {
+    return (
+      <View style={styles.gate}>
+        <BrandMark width={200} height={50} style={{ marginBottom: 28 }} />
+        <Ionicons name="ban-outline" size={44} color={colors.danger} />
+        <Text style={styles.gateTitle}>This account is no longer available</Text>
+        <Text style={styles.gateText}>
+          This account was deactivated by an administrator, so it can no longer sign in. Your saved work is not deleted. You can create a new account or log in with a different one.
+        </Text>
+        <TouchableOpacity style={styles.gateRetry} onPress={logout}>
+          <Text style={styles.gateRetryText}>Create another account</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={logout} style={{ marginTop: 14, paddingVertical: 8 }}>
+          <Text style={styles.gateContinue}>Log in with a different account</Text>
+        </TouchableOpacity>
+        <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.white} />
       </View>
     );
   }
@@ -431,25 +574,31 @@ function AppShell() {
     sessionActive,
     setSessionActive,
     API_URL,
+    replayTour: () => setTourVisible(true),
   };
 
   if (!user) {
     return (
       <AuthContext.Provider value={authValue}>
-        <NavigationContainer theme={navTheme}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.white }} edges={['top', 'bottom']}>
+        <NavigationContainer theme={navTheme} linking={{ prefixes: ['examprepng://'], config: { screens: { AcceptInvite: 'accept-invite', VerifyEmail: 'verify-email' } } }}>
           {isOffline ? (
             <NoInternetScreen onRetry={checkNetwork} />
           ) : (
+            <AppErrorBoundary onReset={logout}>
             <Stack.Navigator screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="Welcome" component={WelcomeScreen} />
               <Stack.Screen name="Login" component={LoginScreen} />
               <Stack.Screen name="Register" component={RegisterScreen} />
               <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
               <Stack.Screen name="Verified" component={VerifiedScreen} />
               <Stack.Screen name="TeacherLogin" component={TeacherLoginScreen} />
+              <Stack.Screen name="AcceptInvite" component={AcceptInviteScreen} />
+              <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
             </Stack.Navigator>
+            </AppErrorBoundary>
           )}
         </NavigationContainer>
+        </SafeAreaView>
         <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.ink} />
       </AuthContext.Provider>
     );
@@ -484,7 +633,7 @@ function AppShell() {
   if (isOffline) {
     return (
       <AuthContext.Provider value={authValue}>
-        <View style={styles.root} onTouchStart={markActivity}>
+        <View style={[styles.root, shellPad]} onTouchStart={markActivity}>
           {idleBox}
           <NavigationContainer theme={navTheme}>
             <OfflineShell onRetry={checkNetwork} />
@@ -497,7 +646,7 @@ function AppShell() {
 
   return (
     <AuthContext.Provider value={authValue}>
-      <View style={styles.root} onTouchStart={markActivity} onStartShouldSetResponderCapture={() => { markActivity(); return false; }}>
+      <View style={[styles.root, shellPad]} onTouchStart={markActivity} onStartShouldSetResponderCapture={() => { markActivity(); return false; }}>
           {flash ? (
             <View style={styles.flash}>
               <Text style={styles.flashText}>{flash}</Text>
@@ -510,7 +659,8 @@ function AppShell() {
             </View>
           ) : null}
           <View style={styles.navigatorHost}>
-            <NavigationContainer theme={navTheme}>
+            <NavigationContainer theme={navTheme} linking={{ prefixes: ['examprepng://'], config: { screens: { AcceptInvite: 'accept-invite', VerifyEmail: 'verify-email', Result: 'result/:sessionId' } } }}>
+              <AppErrorBoundary onReset={logout}>
               <Stack.Navigator
                 initialRouteName={needsOnboarding ? 'Onboarding' : 'Main'}
                 screenOptions={{ headerShown: false }}
@@ -530,7 +680,9 @@ function AppShell() {
                 <Stack.Screen name="Progress" component={ProgressScreen} />
                 <Stack.Screen name="Analytics" component={AnalyticsScreen} />
                 <Stack.Screen name="Premium" component={PremiumScreen} />
-                <Stack.Screen name="CardPayment" component={CardPaymentScreen} />
+                <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
+                <Stack.Screen name="AcceptInvite" component={AcceptInviteScreen} />
+                <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
                 <Stack.Screen name="Syllabus" component={SyllabusScreen} />
                 <Stack.Screen name="ErrorReport" component={ErrorReportingScreen} />
                 <Stack.Screen name="TeacherHome" component={TeacherDashboardScreen} />
@@ -543,12 +695,17 @@ function AppShell() {
                 <Stack.Screen name="TeachersAdmin" component={AdminListScreen} initialParams={{ title: 'Teachers', subtitle: 'Review and manage teacher accounts.', type: 'teachers' }} />
                 <Stack.Screen name="AdminAnalytics" component={AdminAnalyticsScreen} />
                 <Stack.Screen name="ExamManagement" component={AdminListScreen} initialParams={{ title: 'Exam Management', subtitle: 'Manage exams, subjects, and questions.', type: 'questions' }} />
-                <Stack.Screen name="PaymentManagement" component={SimpleInfoScreen} initialParams={{ title: 'Payment Management', subtitle: 'Track plans and payment records.', icon: 'card-outline', items: [] }} />
-                <Stack.Screen name="ActivityLog" component={SimpleInfoScreen} initialParams={{ title: 'Activity Log', subtitle: 'Recent platform and admin activity.', icon: 'time-outline', items: [] }} />
-                <Stack.Screen name="AdminSettings" component={SimpleInfoScreen} initialParams={{ title: 'Admin Settings', subtitle: 'Platform configuration and controls.', icon: 'settings-outline', items: [] }} />
-                <Stack.Screen name="AdminProfile" component={SimpleInfoScreen} initialParams={{ title: 'Admin Profile', subtitle: 'Your admin account details.', icon: 'person-circle-outline', items: [] }} />
+                <Stack.Screen name="PaymentManagement" component={AdminListScreen} initialParams={{ title: 'Payment Management', subtitle: 'Free and Pro plans. Admins upgrade accounts here.', type: 'payments' }} />
+                <Stack.Screen name="ActivityLog" component={AdminListScreen} initialParams={{ title: 'Activity Log', subtitle: 'Recently closed error reports.', type: 'activity' }} />
+                <Stack.Screen name="ReportsAdmin" component={AdminListScreen} initialParams={{ title: 'Reports', subtitle: 'Review and close student error reports.', type: 'reports' }} />
+                <Stack.Screen name="AdminSettings" component={AdminSettingsScreen} />
+                <Stack.Screen name="AdminQuestion" component={AdminQuestionScreen} />
+                <Stack.Screen name="AdminProfile" component={AdminProfileScreen} />
               </Stack.Navigator>
+              </AppErrorBoundary>
             </NavigationContainer>
+          <AppTour visible={tourVisible} role={user?.role} onDone={closeTour} />
+          <UpdatePrompt />
           </View>
           <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.ink} />
           {idleBox}
@@ -567,6 +724,12 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   loadingTitle: { color: colors.teal, fontSize: 18, fontWeight: '700', letterSpacing: 0.3 },
   loadingHint: { color: colors.muted, fontSize: 13 },
+  gate: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, paddingHorizontal: 32 },
+  gateTitle: { color: colors.primaryDark, fontSize: 22, lineHeight: 28, fontWeight: '700', textAlign: 'center', marginTop: 28 },
+  gateText: { color: colors.muted, fontSize: 14, lineHeight: 22, textAlign: 'center', marginTop: 10, maxWidth: 320 },
+  gateRetry: { backgroundColor: colors.brand, borderRadius: 12, paddingHorizontal: 28, paddingVertical: 13, marginTop: 24 },
+  gateRetryText: { color: colors.white, fontSize: 15, fontWeight: '700' },
+  gateContinue: { color: colors.brand, fontSize: 14, fontWeight: '600' },
   root: { flex: 1, backgroundColor: colors.ink },
   navigatorHost: { flex: 1 },
   flash: {
@@ -615,7 +778,7 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   retryText: { color: colors.ink, fontSize: 14, fontWeight: '800' },
   idleBackdrop: { flex: 1, backgroundColor: 'rgba(3, 21, 75, 0.55)', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  idleBox: { width: '100%', maxWidth: 360, backgroundColor: colors.white, borderRadius: 20, padding: 24, alignItems: 'center' },
+  idleBox: { width: '100%', maxWidth: 360, backgroundColor: colors.surface, borderRadius: 20, padding: 24, alignItems: 'center' },
   idleTitle: { color: colors.primaryDark, fontSize: 20, fontWeight: '800', marginBottom: 8 },
   idleText: { color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: 'center' },
   idleCount: { color: colors.brand, fontSize: 44, fontWeight: '800', marginVertical: 6 },
@@ -628,8 +791,10 @@ const makeStyles = (colors) => StyleSheet.create({
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <AppShell />
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <AppShell />
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }

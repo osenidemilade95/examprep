@@ -1,90 +1,100 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { useScreenTheme } from '../theme';
-import FigmaInput from '../components/FigmaInput';
+import { teacherAPI, catalogAPI, unwrapList } from '../services/api';
+import { idOf, nameOf } from '../services/ui';
 import FigmaButton from '../components/FigmaButton';
-import { catalogAPI, teacherAPI, unwrapList } from '../services/api';
-import { serverMessage, shareJoinCode } from '../services/teacher';
+import FigmaInput from '../components/FigmaInput';
+import { shareJoinCode } from '../services/teacher';
 
 export default function CreateClassScreen({ navigation }) {
-  const { styles } = useScreenTheme(makeStyles);
+  const { colors, styles } = useScreenTheme(makeStyles);
   const [name, setName] = useState('');
+  const [exams, setExams] = useState([]);
+  const [examId, setExamId] = useState('');
   const [subjects, setSubjects] = useState([]);
-  const [subjectId, setSubjectId] = useState(null);
+  const [subjectId, setSubjectId] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [created, setCreated] = useState(null);
 
   useEffect(() => {
-    catalogAPI.subjects().then((res) => setSubjects(unwrapList(res, 'subjects'))).catch(() => {});
+    catalogAPI.exams().then((res) => {
+      const list = unwrapList(res, 'exams');
+      setExams(list);
+      if (list[0]) setExamId(idOf(list[0]));
+    }).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (!examId) { setSubjects([]); return; }
+    catalogAPI.subjects(examId)
+      .then((res) => { setSubjects(unwrapList(res, 'subjects')); setSubjectId(''); })
+      .catch(() => setSubjects([]));
+  }, [examId]);
+
   const submit = async () => {
-    setError('');
-    if (!name.trim()) return setError('Enter a class name.');
+    if (!name.trim()) return Alert.alert('Class name required', 'Enter a class name.');
     setLoading(true);
     try {
       const res = await teacherAPI.createClass({ name: name.trim(), ...(subjectId ? { subject_id: subjectId } : {}) });
-      setCreated(res?.data?.data);
-    } catch (err) {
-      setError(serverMessage(err, 'Could not create the class. Try again.'));
+      const cls = res?.data?.data?.class || res?.data?.data || {};
+      setCreated(cls);
+    } catch (e) {
+      Alert.alert('Could not create class', e?.response?.data?.error?.message || 'Please try again.');
     } finally { setLoading(false); }
   };
 
-  if (created) {
-    return (
-      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
-        <Text style={styles.eyebrow}>TEACHER</Text>
-        <Text style={styles.title}>Class created</Text>
-        <Text style={styles.subtext}>Share this join code with your students so they can join {created.name}.</Text>
-        <View style={styles.codeCard}>
-          <Text style={styles.codeLabel}>Join code</Text>
-          <Text style={styles.code} testID="new-join-code">{created.join_code}</Text>
-        </View>
-        <FigmaButton title="Share join code" onPress={() => shareJoinCode(created)} style={{ marginTop: 16 }} />
-        <FigmaButton title="Open class" variant="secondary" onPress={() => navigation.replace('TeacherClass', { classId: created._id })} style={{ marginTop: 10 }} />
-      </ScrollView>
-    );
-  }
+  const Chip = ({ active, label, onPress }) => (
+    <TouchableOpacity style={[styles.chip, active && styles.chipActive]} onPress={onPress}>
+      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+    </TouchableOpacity>
+  );
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
       <Text style={styles.eyebrow}>TEACHER</Text>
       <Text style={styles.title}>Create Class</Text>
-      <Text style={styles.subtext}>Create a class and share the join code with students.</Text>
-      <FigmaInput testID="class-name" label="Class name" value={name} onChangeText={setName} placeholder="e.g. SS3 Physics" autoCapitalize="words" maxLength={80} />
+      <Text style={styles.subtext}>Your students join with the 6-character code you share with them.</Text>
+
+      <FigmaInput label="Class name" value={name} onChangeText={setName} placeholder="e.g. SS3 Physics" autoCapitalize="words" />
+
+      <Text style={styles.label}>Exam (optional subject)</Text>
+      <View style={styles.chipRow}>
+        {exams.map((e) => <Chip key={idOf(e)} active={String(examId) === String(idOf(e))} label={nameOf(e)} onPress={() => setExamId(idOf(e))} />)}
+      </View>
 
       <Text style={styles.label}>Subject (optional)</Text>
       <View style={styles.chipRow}>
-        {[{ _id: null, name: 'All subjects' }, ...subjects].map((s) => {
-          const active = String(subjectId) === String(s._id);
-          return (
-            <TouchableOpacity key={s._id || 'all'} style={[styles.chip, active && styles.chipActive]} onPress={() => setSubjectId(s._id)}>
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>{s.name}</Text>
-            </TouchableOpacity>
-          );
-        })}
+        <Chip active={!subjectId} label="No subject" onPress={() => setSubjectId('')} />
+        {subjects.map((s) => <Chip key={idOf(s)} active={String(subjectId) === String(idOf(s))} label={nameOf(s)} onPress={() => setSubjectId(idOf(s))} />)}
       </View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <FigmaButton title="Create Class" onPress={submit} loading={loading} style={{ marginTop: 10 }} />
+      {created ? (
+        <View style={styles.createdCard}>
+          <Text style={styles.createdTitle}>Class created</Text>
+          <Text style={styles.createdMeta}>Join code: {created.join_code || '—'}</Text>
+          <FigmaButton title="Share join code" onPress={() => shareJoinCode(created)} style={{ marginTop: 12 }} />
+          <FigmaButton title="Done" onPress={() => navigation.goBack()} style={{ marginTop: 10 }} />
+        </View>
+      ) : (
+        <FigmaButton title="Create Class" onPress={submit} loading={loading} style={{ marginTop: 10 }} />
+      )}
     </ScrollView>
   );
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white, padding: 16 },
+  container: { flex: 1, backgroundColor: colors.surface, padding: 16 },
   eyebrow: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 8 },
   title: { fontSize: 30, fontWeight: '700', color: colors.primaryDark, marginBottom: 4 },
   subtext: { color: colors.muted, fontSize: 13, lineHeight: 20, marginBottom: 16 },
   label: { color: colors.primaryDark, fontSize: 15, fontWeight: '700', marginTop: 8, marginBottom: 10 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
-  chip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  chip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   chipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
   chipText: { color: colors.textBody, fontSize: 13, fontWeight: '500' },
   chipTextActive: { color: colors.primaryDark, fontWeight: '700' },
-  error: { color: colors.danger, fontSize: 13, marginTop: 8 },
-  codeCard: { backgroundColor: colors.primarySoft, borderRadius: 18, padding: 22, alignItems: 'center', borderWidth: 1, borderColor: colors.line },
-  codeLabel: { color: colors.muted, fontSize: 13, marginBottom: 6 },
-  code: { color: colors.primaryDark, fontSize: 30, fontWeight: '800', letterSpacing: 4 },
+  createdCard: { backgroundColor: colors.primarySoft, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.lineSoft, marginTop: 14 },
+  createdTitle: { color: colors.primaryDark, fontSize: 16, fontWeight: '700' },
+  createdMeta: { color: colors.textBody, fontSize: 14, marginTop: 4, fontWeight: '600' },
 });

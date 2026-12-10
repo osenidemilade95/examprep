@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useContext, useRef, useCallback } from 'react';
 import { useScreenTheme } from '../theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   View,
   Text,
@@ -8,13 +9,15 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  AppState,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { AuthContext } from '../App';
+import { AuthContext, useTabBarScroll } from '../App';
 import { catalogAPI, sessionAPI, unwrap, unwrapList } from '../services/api';
-import { confirmAction, examIdOf, idOf, nameOf, optionRows } from '../services/ui';
+import { confirmAction, examIdOf, idOf, nameOf, optionRows, resolveExamId, selectedSubjectIds } from '../services/ui';
 import { fetchUsage, isProUser, isQuotaError, subjectUsage } from '../services/usageLimits';
 import { fetchHistory, findRunningMock } from '../services/history';
+import { applySessionDnd, setSecureCapture } from '../services/focusDnd';
 import { Ionicons } from '@expo/vector-icons';
 import FigmaButton from '../components/FigmaButton';
 
@@ -30,7 +33,9 @@ const formatTime = (seconds) => {
 
 export default function CBTScreen({ route, navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
+  const insets = useSafeAreaInsets();
   const { user, setSessionActive } = useContext(AuthContext);
+  const onScroll = useTabBarScroll();
   const params = route.params || {};
   const assignmentMode = Boolean(params.assignmentId);
   const [mode, setMode] = useState(
@@ -47,6 +52,8 @@ export default function CBTScreen({ route, navigation }) {
   );
   const [years, setYears] = useState([]);
   const [year, setYear] = useState(null);
+  const [studyTopics, setStudyTopics] = useState([]);
+  const [studyTopicId, setStudyTopicId] = useState(null);
   const studyCount = 20;
   const [usage, setUsage] = useState(null);
   const [runningMock, setRunningMock] = useState(null);
@@ -56,13 +63,14 @@ export default function CBTScreen({ route, navigation }) {
   useEffect(() => {
     setSessionActive?.(questions.length > 0);
   }, [questions.length, setSessionActive]);
-  useEffect(() => () => setSessionActive?.(false), [setSessionActive]);
+  useEffect(() => () => { setSessionActive?.(false); setSecureCapture(false); }, [setSessionActive]);
   const [sessionId, setSessionId] = useState(null);
   const [sessionIds, setSessionIds] = useState([]);
   const [questionSessionMap, setQuestionSessionMap] = useState({});
   const [currentQ, setCurrentQ] = useState(0);
   const [answers, setAnswers] = useState({});
   const [flags, setFlags] = useState({});
+  const leaveCountRef = useRef(0);
   const [timeRemaining, setTimeRemaining] = useState(null);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -86,7 +94,8 @@ export default function CBTScreen({ route, navigation }) {
         setExams(list);
         setExamIds((current) => {
           if (current.length > 0) return current;
-          return list[0]?._id ? [list[0]._id] : [];
+          const resolved = resolveExamId(list, user);
+          return resolved ? [resolved] : (idOf(list[0]) ? [idOf(list[0])] : []);
         });
       })
       .catch(() => {});
@@ -118,7 +127,13 @@ export default function CBTScreen({ route, navigation }) {
         seen.add(key);
         merged.push(subject);
       });
-      setSubjects(merged);
+      {
+        const reg = selectedSubjectIds(user);
+        const visibleMerged = (!assignmentMode && !params.subjectId && reg.length)
+          ? merged.filter((s) => reg.map(String).includes(String(idOf(s))))
+          : merged;
+        setSubjects(visibleMerged.length ? visibleMerged : merged);
+      }
       setSubjectIds((current) =>
         current.filter((id) => merged.some((s) => String(idOf(s)) === String(id))),
       );
@@ -148,7 +163,21 @@ export default function CBTScreen({ route, navigation }) {
   }, [examIds[0], subjectIds[0]]);
 
 
-  const mockExam = exams.find((exam) => String(exam._id) === String(examIds[0]));
+  useEffect(() => {
+    setStudyTopicId(null);
+    setStudyTopics([]);
+    if (!isStudy || assignmentMode || subjectIds.length !== 1) return;
+    catalogAPI.topics(subjectIds[0])
+      .then((res) => setStudyTopics(unwrapList(res, 'topics')))
+      .catch(() => setStudyTopics([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStudy, subjectIds.join(','), assignmentMode]);
+
+  const mockExam = exams.find((exam) => String(idOf(exam)) === String(examIds[0]));
+  const targetExamId = resolveExamId(exams, user);
+  const visibleExams = assignmentMode || params.examId
+    ? exams
+    : (targetExamId ? exams.filter((e) => String(idOf(e)) === String(targetExamId)) : exams);
 
   // Free plan: subjects that already had today's mock
   const loadUsage = useCallback(() => {
@@ -188,6 +217,7 @@ export default function CBTScreen({ route, navigation }) {
       const percentage = agg.total_questions ? Math.round((agg.raw_score / agg.total_questions) * 100) : 0;
       setSubmitting(false);
       returningFromResult.current = true;
+      setSecureCapture(false);
       navigation.navigate('Result', { sessionId: ids[0], sessionIds: ids, result: { ...agg, percentage } });
     } catch (err) {
       submittedRef.current = false;
@@ -218,6 +248,8 @@ export default function CBTScreen({ route, navigation }) {
   }, [sessionId]);
 
   const beginSession = ({ list, id, ids = [], qMap = {}, seconds, study = false }) => {
+    applySessionDnd(user);
+    setSecureCapture(!study);
     const saved = list.filter((q) => q.selected_option);
     const firstOpen = list.findIndex((q) => !q.selected_option);
     setQuestions(list);
@@ -245,6 +277,7 @@ export default function CBTScreen({ route, navigation }) {
   };
 
   const resetToSetup = useCallback(() => {
+    setSecureCapture(false);
     setQuestions([]);
     setSessionId(null);
     setSessionIds([]);
@@ -297,6 +330,28 @@ export default function CBTScreen({ route, navigation }) {
     navigation.setParams({ resumeSessionId: undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.resumeSessionId]);
+
+  // Timed mocks: note (and warn on return) when the student leaves the app.
+  // The server-side timer keeps running regardless, exactly like exam day.
+  useEffect(() => {
+    if (!sessionId || studySession) return undefined;
+    let leftAt = null;
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'background') {
+        leftAt = Date.now();
+        leaveCountRef.current += 1;
+      } else if (st === 'active' && leftAt) {
+        const awaySec = Math.max(1, Math.round((Date.now() - leftAt) / 1000));
+        const n = leaveCountRef.current;
+        leftAt = null;
+        Alert.alert(
+          'You left the exam',
+          `You were away for ${awaySec} second${awaySec === 1 ? '' : 's'}${n > 1 ? ` (time away #${n})` : ''}. The timer kept running while you were gone.`,
+        );
+      }
+    });
+    return () => sub.remove();
+  }, [sessionId, studySession]);
 
   const toggleExam = (id) => {
     const key = String(id);
@@ -396,6 +451,7 @@ export default function CBTScreen({ route, navigation }) {
             subject_id: combo.subjectId,
             question_count: count,
             ...(year ? { year: Number(year) } : {}),
+            ...(studyTopicId && uniqueCombos.length === 1 ? { topic_id: studyTopicId } : {}),
           }),
         );
         return payload.session;
@@ -560,6 +616,7 @@ export default function CBTScreen({ route, navigation }) {
         </View>
         {saveError ? <Text style={styles.saveError}>{saveError}</Text> : null}
 
+        <Text style={[styles.metaText, { paddingHorizontal: 16, marginTop: 10, marginBottom: 6 }]}>Jump to question</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.navigator} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
           {questions.map((item, index) => (
             <TouchableOpacity
@@ -611,7 +668,7 @@ export default function CBTScreen({ route, navigation }) {
           </View>
         ) : null}
 
-        <View style={styles.navBar}>
+        <View style={[styles.navBar, { paddingBottom: 12 + insets.bottom }]}>
           <TouchableOpacity activeOpacity={0.8} style={[styles.navBtn, styles.navBtnGhost, currentQ === 0 && styles.navBtnDisabled]} onPress={() => setCurrentQ(Math.max(0, currentQ - 1))} disabled={currentQ === 0}>
             <Text style={[styles.navBtnText, styles.navBtnTextGhost]}>Prev</Text>
           </TouchableOpacity>
@@ -650,7 +707,7 @@ export default function CBTScreen({ route, navigation }) {
 
   // Setup screen (Figma: CBT/Mock setup)
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.setupContent}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.setupContent} onScroll={onScroll} onScrollEventThrottle={16}>
       <Text style={styles.kicker}>MOCK & STUDY</Text>
       <Text style={styles.setupTitle}>CBT Mock</Text>
       <Text style={styles.setupSub}>Practice in exam conditions or study with instant feedback.</Text>
@@ -683,10 +740,10 @@ export default function CBTScreen({ route, navigation }) {
 
       <Text style={styles.label}>Exam</Text>
       <View style={styles.chipRow}>
-        {exams.map((exam) => {
-          const active = examIds.some((id) => String(id) === String(exam._id));
+        {visibleExams.map((exam) => {
+          const active = examIds.some((id) => String(id) === String(idOf(exam)));
           return (
-            <TouchableOpacity key={exam._id} style={[styles.chip, active && styles.chipActive]} onPress={() => toggleExam(exam._id)}>
+            <TouchableOpacity key={idOf(exam)} style={[styles.chip, active && styles.chipActive]} onPress={() => toggleExam(idOf(exam))}>
               <Text style={[styles.chipText, active && styles.chipTextActive]}>{exam.name || exam.code}</Text>
             </TouchableOpacity>
           );
@@ -696,10 +753,10 @@ export default function CBTScreen({ route, navigation }) {
       <Text style={styles.label}>Subject</Text>
       <View style={styles.chipRow}>
         {subjects.map((subject) => {
-          const active = subjectIds.some((id) => String(id) === String(subject._id));
-          const done = freeMocks && mockDone(subject._id);
+          const active = subjectIds.some((id) => String(id) === String(idOf(subject)));
+          const done = freeMocks && mockDone(idOf(subject));
           return (
-            <TouchableOpacity key={subject._id} disabled={done} style={[styles.chip, active && styles.chipActive, done && styles.chipDone]} onPress={() => toggleSubject(subject._id)}>
+            <TouchableOpacity key={idOf(subject)} disabled={done} style={[styles.chip, active && styles.chipActive, done && styles.chipDone]} onPress={() => toggleSubject(idOf(subject))}>
               <Text style={[styles.chipText, active && styles.chipTextActive, done && styles.chipTextDone]}>{subject.name || subject.code}{done ? ' (done today)' : ''}</Text>
             </TouchableOpacity>
           );
@@ -714,6 +771,19 @@ export default function CBTScreen({ route, navigation }) {
           ) : null}
           {!isProUser(user) && !assignmentMode ? <Text style={styles.infoHint}>Free plan: 1 mock a day in each subject.</Text> : null}
         </View>
+      ) : null}
+
+      {isStudy && subjectIds.length === 1 && studyTopics.length > 0 ? (
+        <>
+          <Text style={styles.label}>Topic (optional)</Text>
+          <View style={styles.chipRow}>
+            <TouchableOpacity style={[styles.chip, !studyTopicId && styles.chipActive]} onPress={() => setStudyTopicId(null)}><Text style={[styles.chipText, !studyTopicId && styles.chipTextActive]}>All topics</Text></TouchableOpacity>
+            {studyTopics.map((tp) => {
+              const active = String(studyTopicId) === String(idOf(tp));
+              return <TouchableOpacity key={idOf(tp)} style={[styles.chip, active && styles.chipActive]} onPress={() => setStudyTopicId(idOf(tp))}><Text style={[styles.chipText, active && styles.chipTextActive]}>{nameOf(tp)}</Text></TouchableOpacity>;
+            })}
+          </View>
+        </>
       ) : null}
 
       {isStudy && years.length > 0 ? (
@@ -734,20 +804,20 @@ export default function CBTScreen({ route, navigation }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white },
+  container: { flex: 1, backgroundColor: colors.surface },
   setupContent: { padding: 20, paddingBottom: 40 },
   kicker: { color: colors.brand, fontSize: 12, fontWeight: '700', letterSpacing: 1.5, marginBottom: 8, marginTop: 8 },
   setupTitle: { fontSize: 30, fontWeight: '700', color: colors.primaryDark, marginBottom: 8 },
   setupSub: { fontSize: 14, lineHeight: 21, color: colors.muted, marginBottom: 20 },
   modeRow: { flexDirection: 'row', gap: 12, marginBottom: 8 },
-  modeCard: { flex: 1, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 16 },
+  modeCard: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 16 },
   modeCardActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
   modeTitleCard: { color: colors.primaryDark, fontSize: 15, fontWeight: '700', marginTop: 10, marginBottom: 4 },
   modeTitleCardActive: { color: colors.primaryDark },
   modeDesc: { color: colors.muted, fontSize: 12, lineHeight: 17 },
   label: { color: colors.primaryDark, fontSize: 15, fontWeight: '700', marginTop: 16, marginBottom: 10 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  chip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   chipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
   chipText: { color: colors.textBody, fontSize: 13, fontWeight: '500' },
   chipTextActive: { color: colors.primaryDark, fontWeight: '700' },
@@ -761,10 +831,10 @@ const makeStyles = (colors) => StyleSheet.create({
   runningText: { color: colors.textBody, fontSize: 12, marginTop: 2 },
   runningBtn: { backgroundColor: colors.primaryDark, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
   runningBtnText: { color: colors.white, fontSize: 13, fontWeight: '700' },
-  input: { marginTop: 10, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, color: colors.textBody, fontSize: 14 },
+  input: { marginTop: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, color: colors.textBody, fontSize: 14 },
   errorText: { color: colors.danger, fontSize: 12, marginTop: 6 },
 
-  topBar: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  topBar: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.line },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   modeTitle: { color: colors.primaryDark, fontSize: 20, fontWeight: '700' },
   qCounter: { color: colors.muted, fontSize: 12, marginTop: 4 },
@@ -791,7 +861,7 @@ const makeStyles = (colors) => StyleSheet.create({
   qAreaContent: { padding: 20, paddingBottom: 24 },
   questionCard: { backgroundColor: colors.surfaceAlt, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: colors.line, marginBottom: 18 },
   qText: { color: colors.primaryDark, fontSize: 18, lineHeight: 28, fontWeight: '600' },
-  option: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, marginBottom: 10 },
+  option: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, marginBottom: 10 },
   optionSelected: { borderColor: colors.brand, backgroundColor: colors.primarySoft },
   optionCorrect: { borderColor: colors.success, backgroundColor: colors.successSoft },
   optionWrong: { borderColor: colors.danger, backgroundColor: colors.dangerSoft },
@@ -803,19 +873,19 @@ const makeStyles = (colors) => StyleSheet.create({
   optionKeyWhite: { color: colors.white },
   optionVal: { flex: 1, color: colors.textBody, fontSize: 14, lineHeight: 20 },
   buttonDisabled: { opacity: 0.6 },
-  feedback: { padding: 16, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.white },
+  feedback: { padding: 16, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.surface },
   feedbackCorrect: { backgroundColor: '#F7FCF8' },
   feedbackWrong: { backgroundColor: '#FFF9F9' },
   feedbackTitle: { color: colors.primaryDark, fontSize: 17, fontWeight: '700', marginBottom: 6 },
   explanation: { color: colors.textBody, fontSize: 14, lineHeight: 20, marginTop: 4 },
-  navBar: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.white },
+  navBar: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.surface },
   navBtn: { flex: 1, minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryDark },
-  navBtnGhost: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  navBtnGhost: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   navBtnDisabled: { opacity: 0.45 },
   navBtnText: { color: colors.white, fontSize: 15, fontWeight: '700' },
   navBtnTextGhost: { color: colors.primaryDark },
   submitBtn: { backgroundColor: colors.primaryDark },
-  flagBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  flagBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   flagBtnActive: { backgroundColor: colors.amberSoft, borderColor: colors.amber },
   flagBtnText: { color: colors.muted, fontSize: 13, fontWeight: '600' },
   flagBtnTextActive: { color: colors.amberStrong },

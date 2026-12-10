@@ -11,11 +11,23 @@ export const optionRows = (options) => {
   return Object.entries(options).map(([label, text]) => ({ label, text }));
 };
 
-export const idOf = (value) => (typeof value === 'string' ? value : value?._id);
+export const idOf = (value) => (typeof value === 'string' ? value : value?._id || value?.id || value?.exam_id);
 export const nameOf = (value) =>
   typeof value === 'string' ? value : value?.name || value?.code || 'Subject';
 
 export const examIdOf = (user) => idOf(user?.target_exam);
+
+// target_exam may arrive as a populated object, a raw id, or a code like "WAEC".
+export const resolveExamId = (exams, user) => {
+  if (!exams?.length) return null;
+  const target = user?.target_exam;
+  const targetId = idOf(target);
+  const byId = exams.find((e) => targetId && String(idOf(e)) === String(targetId));
+  if (byId) return idOf(byId);
+  const code = String(target?.code || (typeof target === 'string' ? target : '') || '').trim().toLowerCase();
+  const byCode = exams.find((e) => code && (String(e.code || '').toLowerCase() === code || String(e.name || '').toLowerCase() === code));
+  return byCode ? idOf(byCode) : null;
+};
 export const examNameOf = (user) => nameOf(user?.target_exam || 'Exam');
 
 export const selectedSubjectIds = (user) =>

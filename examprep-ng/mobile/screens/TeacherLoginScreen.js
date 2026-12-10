@@ -7,44 +7,72 @@ import FigmaButton from '../components/FigmaButton';
 import FigmaInput from '../components/FigmaInput';
 import { authAPI } from '../services/api';
 
-export default function TeacherLoginScreen({ navigation }) {
+export default function TeacherLoginScreen({ navigation, route }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const { login } = useContext(AuthContext);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
+  const [needsVerify, setNeedsVerify] = useState(false);
+  const [accountBlocked, setAccountBlocked] = useState(false);
 
   const handleLogin = async () => {
     setNotice('');
+    setNeedsVerify(false);
+    setAccountBlocked(false);
     if (!email || !password) return setNotice('Please enter your email and password.');
     setLoading(true);
     try {
-      const res = await authAPI.login(email.trim(), password);
+      const res = await authAPI.login(email.trim().toLowerCase(), password);
       const data = res?.data?.data || {};
       await login(data.token, data.user);
     } catch (err) {
+      if (err?.response?.data?.error?.code === 'ACCOUNT_DISABLED') {
+        setNotice(err.response.data.error.message || 'This account is no longer available. Please create a new account.');
+        setAccountBlocked(true);
+        return;
+      }
+      if (err?.response?.data?.error?.code === 'ACCOUNT_NOT_VERIFIED') {
+        setNotice(err.response.data.error.message || 'Please verify your email first.');
+        setNeedsVerify(true);
+        return;
+      }
       setNotice(err?.response?.data?.error?.message || 'Invalid email or password.');
     } finally { setLoading(false); }
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.white }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.surface }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <View style={styles.top}>
           <BrandMark width={250} height={62} style={styles.logo} />
           <Text style={styles.title}>Teacher Login</Text>
           <Text style={styles.subtitle}>Welcome back! Please login to continue</Text>
         </View>
-        {notice ? <View style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View> : null}
+        {notice ? (
+          <View style={styles.notice}>
+            <Text style={styles.noticeText}>{notice}</Text>
+            {needsVerify ? (
+              <TouchableOpacity onPress={() => navigation.navigate('VerifyEmail', { email: email.trim() })} style={{ marginTop: 10, paddingVertical: 4 }}>
+                <Text style={styles.verifyLink}>Verify your email →</Text>
+              </TouchableOpacity>
+            ) : null}
+            {accountBlocked ? (
+              <TouchableOpacity onPress={() => navigation.navigate('Register')} style={{ marginTop: 10, paddingVertical: 4 }}>
+                <Text style={styles.verifyLink}>Create a new account →</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
         <FigmaInput label="Email Address" value={email} onChangeText={setEmail} placeholder="Enter your email address" keyboardType="email-address" />
         <FigmaInput label="Password" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry />
         <TouchableOpacity style={styles.forgotLink} onPress={() => navigation.navigate('ForgotPassword', { email: email.trim() })}>
           <Text style={styles.forgotText}>Forgot your password? <Text style={styles.forgotAccent}>click here</Text></Text>
         </TouchableOpacity>
         <FigmaButton title="Log In" onPress={handleLogin} loading={loading} style={{ marginTop: 8 }} />
-        <TouchableOpacity onPress={() => navigation.navigate('Register')} style={styles.link}>
-          <Text style={styles.linkText}>Don't have an account? <Text style={styles.linkAccent}>Sign Up</Text></Text>
+        <TouchableOpacity onPress={() => navigation.navigate('Register', { role: 'teacher' })} style={styles.link}>
+          <Text style={styles.linkText}>Don't have a teacher account? <Text style={styles.linkAccent}>Create teacher account</Text></Text>
         </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -52,13 +80,14 @@ export default function TeacherLoginScreen({ navigation }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flexGrow: 1, backgroundColor: colors.white, paddingHorizontal: 24, paddingTop: 72, paddingBottom: 32 },
+  container: { flexGrow: 1, backgroundColor: colors.surface, paddingHorizontal: 24, paddingTop: 72, paddingBottom: 32 },
   top: { alignItems: 'center', marginBottom: 28 },
   logo: { marginBottom: 36 },
   title: { fontSize: 36, lineHeight: 44, fontWeight: '700', color: colors.primaryDark, marginBottom: 10, textAlign: 'center' },
   subtitle: { fontSize: 13, lineHeight: 20, color: colors.textBody, textAlign: 'center' },
   notice: { backgroundColor: colors.dangerSoft, borderLeftWidth: 3, borderLeftColor: colors.danger, padding: 12, borderRadius: 8, marginBottom: 16 },
   noticeText: { color: colors.danger, fontSize: 13, lineHeight: 18 },
+  verifyLink: { color: colors.brand, fontSize: 14, fontWeight: '700' },
   forgotLink: { alignSelf: 'flex-start', marginTop: -2, marginBottom: 28 },
   forgotText: { color: colors.textBody, fontSize: 13 },
   forgotAccent: { color: colors.brand, fontWeight: '600' },

@@ -8,9 +8,10 @@ import {
   Switch,
   Alert,
   TextInput,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { AuthContext } from '../App';
+import { AuthContext, useTabBarScroll } from '../App';
 import { examNameOf, nameOf } from '../services/ui';
 import {
   getReminderSettings,
@@ -19,14 +20,64 @@ import {
   registerForPushNotifications,
 } from '../services/notifications';
 import { useScreenTheme, useTheme } from '../theme';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import ProfileAvatar from '../components/ProfileAvatar';
+import { pickProfilePhoto, clearProfilePhoto, loadProfilePhoto } from '../services/profilePhoto';
+import { checkForUpdate, downloadAndInstall, currentVersion } from '../services/appUpdate';
+import { registerTourAnchor } from '../components/AppTour';
+import { APP_DOWNLOAD_LINK } from '../services/links';
 
 export default function SettingsScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const { mode: themeMode, resolvedMode, setMode: setThemeMode } = useTheme();
-  const { user, confirmLogout } = useContext(AuthContext);
+  const { user, confirmLogout, replayTour } = useContext(AuthContext);
+  const onScroll = useTabBarScroll();
   const isStudent = user?.role === 'student';
   const isPro = user?.plan_tier === 'pro';
   const [reminder, setReminder] = useState({ enabled: false, hour: 18, minute: 0 });
+    const [examDateInput, setExamDateInput] = useState('');
+  const [studyPrefs, setStudyPrefs] = useState(null);
+  const [photoUri, setPhotoUri] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    loadProfilePhoto().then((u) => { if (active) setPhotoUri(u); });
+    return () => { active = false; };
+  }, []);
+
+  const changePhoto = async () => {
+    const res = await pickProfilePhoto();
+    if (res.ok) {
+      setPhotoUri(res.uri);
+    } else if (res.reason === 'denied') {
+      Alert.alert('Photos access is off', 'Allow photo access in your phone settings to choose a profile picture, or add one later.', [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
+      ]);
+    }
+  };
+
+  const removePhoto = async () => {
+    await clearProfilePhoto(photoUri);
+    setPhotoUri(null);
+  };
+
+    useEffect(() => {
+      let active = true;
+      AsyncStorage.getItem('exam_date_v1').then((v) => { if (active && v) setExamDateInput(v); }).catch(() => {});
+      AsyncStorage.getItem('study_prefs_v1').then((v) => { if (active && v) { try { setStudyPrefs(JSON.parse(v)); } catch (_) {} } }).catch(() => {});
+      return () => { active = false; };
+    }, []);
+
+    const saveExamDate = async () => {
+      const value = examDateInput.trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(new Date(`${value}T00:00:00`).getTime())) {
+        Alert.alert('Exam date', 'Enter the date as YYYY-MM-DD, e.g. 2027-04-18.');
+        return;
+      }
+      await AsyncStorage.setItem('exam_date_v1', value).catch(() => {});
+      Alert.alert('Exam date saved', `Countdown set for ${value}.`);
+    };
 
   useEffect(() => {
     let active = true;
@@ -57,8 +108,8 @@ export default function SettingsScreen({ navigation }) {
     if (next.enabled) await scheduleDailyReminder(next.hour, next.minute);
   };
 
-  const Row = ({ label, sublabel, onPress }) => (
-    <TouchableOpacity style={styles.row} onPress={onPress} activeOpacity={0.8}>
+  const Row = ({ label, sublabel, onPress, first, onLayout }) => (
+    <TouchableOpacity onLayout={onLayout} style={[styles.row, first && styles.rowFirst]} onPress={onPress} activeOpacity={0.8} accessibilityRole="button">
       <View style={{ flex: 1 }}>
         <Text style={styles.rowLabel}>{label}</Text>
         {sublabel ? <Text style={styles.rowSub}>{sublabel}</Text> : null}
@@ -68,18 +119,31 @@ export default function SettingsScreen({ navigation }) {
   );
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
-      <Text style={styles.eyebrow}>SETTINGS</Text>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }} onScroll={onScroll} onScrollEventThrottle={16}>
       <Text style={styles.title}>Settings</Text>
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Account</Text>
-        <Text style={styles.value}>{user?.full_name || user?.name || 'Student'}</Text>
+        <View style={styles.accountRow}>
+          <ProfileAvatar user={user} size={52} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.value}>{user?.full_name || user?.name || 'Student'}</Text>
+            <Text style={styles.rowSub}>Profile photo is saved on this device.</Text>
+            <View style={styles.photoActions}>
+              <TouchableOpacity onPress={changePhoto}><Text style={styles.photoLink}>{photoUri ? 'Change photo' : 'Add photo'}</Text></TouchableOpacity>
+              {photoUri ? (
+                <TouchableOpacity onPress={removePhoto}><Text style={[styles.photoLink, { color: colors.danger }]}>Remove</Text></TouchableOpacity>
+              ) : null}
+            </View>
+          </View>
+        </View>
         <Text style={styles.rowSub}>{user?.email}</Text>
         {isStudent ? (
           <>
             <Text style={styles.rowSub}>{examNameOf(user)} · {isPro ? 'Pro plan' : 'Free plan'}</Text>
             <Text style={styles.rowSub}>Subjects: {(user?.selected_subjects || []).map(nameOf).join(', ') || 'not set up yet'}</Text>
+        {studyPrefs?.goal ? <Text style={styles.rowSub}>Goal: {studyPrefs.goal}</Text> : null}
+        {studyPrefs?.studyTime ? <Text style={styles.rowSub}>Study time: {studyPrefs.studyTime}</Text> : null}
           </>
         ) : (
           <Text style={styles.rowSub}>{user?.role === 'admin' ? 'Admin' : 'Teacher'} account</Text>
@@ -110,17 +174,43 @@ export default function SettingsScreen({ navigation }) {
       {isStudent ? (
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Study</Text>
-        <Row label="Session history" sublabel="Review every answer you have attempted" onPress={() => navigation.navigate('Review')} />
+        <Row first label="Session history" sublabel="Review every answer you have attempted" onPress={() => navigation.navigate('Review')} />
         <Row label="Focus mode" sublabel="Hide the tab bar during practice and mocks" onPress={() => navigation.navigate('Focus')} />
         <Row label="Weak topics" sublabel="See topics that need more practice" onPress={() => navigation.navigate('WeakTopics')} />
         <Row label="Bookmarks" sublabel="Saved questions for later" onPress={() => navigation.navigate('Bookmarks')} />
         <Row label="Progress" sublabel="Track your learning progress" onPress={() => navigation.navigate('Progress')} />
         <Row label="Analytics" sublabel="Performance trends and scores" onPress={() => navigation.navigate('Analytics')} />
         <Row label="Syllabus" sublabel="Browse subjects and topics" onPress={() => navigation.navigate('Syllabus')} />
+        <Row label="Exam and subjects" sublabel="Change your exam or subjects (JAMB max 4)" onPress={() => navigation.navigate('Onboarding', { fromSettings: true })} />
+        <Row label="Privacy policy" sublabel="How ExamPrep NG handles your data" onPress={() => navigation.navigate('PrivacyPolicy')} />
+        <Row label="Replay app tour" sublabel="See the quick tour again" onPress={() => replayTour?.()} onLayout={(e) => registerTourAnchor('settings-tour', e.nativeEvent.layout)} />
+        <Row label="Check for updates" sublabel={`You're on v${currentVersion()}`} onPress={async () => {
+          const found = await checkForUpdate({ force: true });
+          if (!found) { Alert.alert('Up to date', `ExamPrep NG v${currentVersion()} is the latest version.`); return; }
+          Alert.alert(`Update available (v${found.latestVersion})`, 'Download and install it now?', [
+            { text: 'Later', style: 'cancel' },
+            { text: 'Download', onPress: async () => {
+              const res = await downloadAndInstall(found.apkUrl, () => {}).catch(() => ({ ok: false }));
+              if (!res.ok) Alert.alert('Update failed', 'Could not start the installer. Allow installs from ExamPrep NG in Settings, or download manually.', [
+                { text: 'Open download page', onPress: () => Linking.openURL(APP_DOWNLOAD_LINK).catch(() => {}) },
+                { text: 'Close' },
+              ]);
+            } },
+          ]);
+        }} />
       </View>
       ) : null}
 
       <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Exam date</Text>
+          <Text style={styles.rowSub}>Used for the countdown on your home screen.</Text>
+          <View style={styles.timeRow}>
+            <TextInput style={[styles.timeInput, { flex: 1 }]} value={examDateInput} onChangeText={setExamDateInput} placeholder="YYYY-MM-DD" placeholderTextColor={colors.muted} autoCapitalize="none" />
+            <TouchableOpacity style={styles.examDateBtn} onPress={saveExamDate}><Text style={styles.examDateBtnText}>Save</Text></TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={styles.card}>
         <Text style={styles.sectionTitle}>Daily reminder</Text>
         <View style={styles.switchRow}>
           <View style={{ flex: 1 }}>
@@ -139,7 +229,7 @@ export default function SettingsScreen({ navigation }) {
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Notifications</Text>
-        <Row label="Assignment alerts" sublabel="Local alerts work now; cloud push needs EAS" onPress={async () => {
+        <Row first label="Assignment alerts" sublabel="Local alerts work now; cloud push needs EAS" onPress={async () => {
           const token = await registerForPushNotifications();
           Alert.alert(token ? 'Push notifications ready' : 'Local alerts are on', token ? 'You will receive cloud alerts for new assignments.' : 'You will be alerted when you open a class with a new assignment. Cloud push needs an EAS project.');
         }} />
@@ -160,26 +250,32 @@ export default function SettingsScreen({ navigation }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white, padding: 16 },
+  container: { flex: 1, backgroundColor: colors.surface, padding: 20 },
   eyebrow: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 8 },
-  title: { fontSize: 30, fontWeight: '700', color: colors.primaryDark, marginBottom: 16 },
-  card: { backgroundColor: colors.white, borderRadius: 16, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: colors.line },
-  sectionTitle: { color: colors.primaryDark, fontWeight: '700', fontSize: 16, marginBottom: 10 },
-  value: { color: colors.primaryDark, fontSize: 18, fontWeight: '700', marginBottom: 4 },
+  title: { fontSize: 32, lineHeight: 40, fontWeight: '700', color: colors.primaryDark, marginBottom: 18 },
+  card: { backgroundColor: colors.surface, borderRadius: 16, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: colors.line },
+  sectionTitle: { color: colors.primaryDark, fontWeight: '700', fontSize: 17, marginBottom: 12 },
+  value: { color: colors.primaryDark, fontSize: 19, fontWeight: '700', marginBottom: 4 },
+  accountRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  photoActions: { flexDirection: 'row', gap: 18, marginTop: 8 },
+  photoLink: { color: colors.brand, fontSize: 13, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.line },
+  rowFirst: { borderTopWidth: 0, paddingTop: 2 },
   rowLabel: { color: colors.textBody, fontSize: 14, fontWeight: '600' },
   rowSub: { color: colors.muted, fontSize: 12, marginTop: 3, lineHeight: 18 },
   switchRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.line },
   lengthRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  appearanceChip: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  appearanceChip: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   appearanceChipSelected: { borderColor: colors.brand, backgroundColor: colors.primarySoft },
   lengthText: { color: colors.muted, fontSize: 13, fontWeight: '700' },
   lengthTextSelected: { color: colors.brand },
   focusHint: { color: colors.muted, fontSize: 11, marginTop: 10 },
   timeInput: { backgroundColor: colors.surfaceAlt, color: colors.primaryDark, borderRadius: 8, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 10, paddingVertical: 8, width: 52, textAlign: 'center', fontWeight: '700' },
+  examDateBtn: { backgroundColor: colors.brand, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  examDateBtnText: { color: colors.white, fontSize: 13, fontWeight: '700' },
   colon: { color: colors.primaryDark, fontWeight: 'bold' },
-  logout: { backgroundColor: colors.white, borderRadius: 12, padding: 14, alignItems: 'center', marginTop: 8, borderWidth: 1, borderColor: '#F2CACA' },
+  logout: { backgroundColor: colors.dangerSoft, borderRadius: 12, padding: 14, alignItems: 'center', marginTop: 8 },
   logoutText: { color: colors.danger, fontWeight: '700', fontSize: 16 },
   version: { color: colors.faint, textAlign: 'center', marginTop: 16, marginBottom: 24, fontSize: 11 },
 });

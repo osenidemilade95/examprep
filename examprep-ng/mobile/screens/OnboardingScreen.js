@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Image,
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,12 +15,23 @@ import { authAPI, catalogAPI, unwrap, unwrapList } from '../services/api';
 import { needsStudentOnboarding } from '../services/authGate';
 import FigmaButton from '../components/FigmaButton';
 import BrandMark from '../components/BrandMark';
+import { idOf, nameOf } from '../services/ui';
+
+const JAMB_LOGO = require('../assets/jamb-logo.png');
+const WAEC_LOGO = require('../assets/waec-logo.png');
+const logoForExam = (exam) => {
+  const text = `${exam?.name || ''} ${exam?.code || ''}`.toLowerCase();
+  if (text.includes('waec')) return WAEC_LOGO;
+  if (text.includes('jamb')) return JAMB_LOGO;
+  return null;
+};
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const err = (e, fallback) => e?.response?.data?.error?.message || fallback;
 const GOALS = ['Improve my understanding', 'Pass my exam', 'Practice daily', 'Build confidence'];
 const TIMES = ['15 min', '30 min', '1 hour', '2+ hours'];
 
-export default function OnboardingScreen({ navigation }) {
+export default function OnboardingScreen({ navigation, route }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const { refreshUser, logout } = useContext(AuthContext);
   const [step, setStep] = useState('exam'); // exam | subjects | prefs | success
@@ -49,31 +61,56 @@ export default function OnboardingScreen({ navigation }) {
   useEffect(() => { void loadExams(); }, [loadExams, attempt]);
 
   const chooseExam = async (id) => {
+    if (!id) {
+      setMessage('Choose an exam to continue.');
+      return;
+    }
     setExamId(id);
     setSelectedSubjects([]);
     setMessage('');
     try {
-      setSubjects(unwrapList(await catalogAPI.subjects(id), 'subjects'));
+      const list = unwrapList(await catalogAPI.subjects(id), 'subjects');
+      setSubjects(list);
+      // English is required and pre-selected (per the student guide).
+      const english = list.find((s) => String(nameOf(s) || s.name || '').toLowerCase().includes('english'));
+      if (english) setSelectedSubjects((prev) => (prev.includes(idOf(english)) ? prev : [...prev, idOf(english)]));
     } catch (e) {
       setSubjects([]);
-      setMessage(err(e, 'Could not load subjects for this exam.'));
+      const serverMsg = e?.response?.data?.error?.message;
+      setMessage(serverMsg || (e?.code === 'ECONNABORTED' || !e?.response
+        ? 'Could not reach the server for subjects. Check your connection and tap Retry below.'
+        : 'Could not load subjects for this exam.'));
     }
   };
 
   const toggleSubject = (id) => {
     setMessage('');
-    setSelectedSubjects((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]);
+    setSelectedSubjects((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id);
+      const examNow = exams.find((e) => String(idOf(e)) === String(examId));
+      const jambNow = /jamb/i.test(`${examNow?.name || ''} ${examNow?.code || ''}`);
+      const maxNow = jambNow ? 4 : 6;
+      if (prev.length >= maxNow) {
+        setMessage(jambNow ? 'JAMB allows a maximum of 4 subjects. Deselect one to choose another.' : 'You can choose up to 6 subjects. Deselect one to choose another.');
+        return prev;
+      }
+      return [...prev, id];
+    });
   };
 
   const submit = async () => {
-    if (!examId || selectedSubjects.length < 4) {
-      setMessage('Choose an exam and at least 4 subjects.');
+    const examNow = exams.find((e) => String(idOf(e)) === String(examId));
+    const jambNow = /jamb/i.test(`${examNow?.name || ''} ${examNow?.code || ''}`);
+    if (!examId || selectedSubjects.length < 4 || (jambNow && selectedSubjects.length !== 4)) {
+      setMessage(jambNow ? 'Choose exactly 4 subjects for JAMB.' : 'Choose an exam and between 4 and 6 subjects.');
       return;
     }
     setSaving(true);
     setMessage('');
     try {
       const res = await authAPI.completeOnboarding(examId, selectedSubjects);
+      // The settings API only accepts focus_mode_enabled, so goal/time are kept on this device.
+      await AsyncStorage.setItem('study_prefs_v1', JSON.stringify({ goal, studyTime })).catch(() => {});
       const saved = unwrap(res).user;
       let fresh = await refreshUser();
       if (!fresh || needsStudentOnboarding(fresh)) fresh = saved;
@@ -108,14 +145,18 @@ export default function OnboardingScreen({ navigation }) {
         <Text style={styles.subtitle}>Your learning journey starts here. Let's help you prepare confidently for your examinations.</Text>
         <View style={styles.profileCard}>
           <Text style={styles.profileTitle}>Your learning profile</Text>
-          <Text style={styles.profileLine}>Examinations   {exams.find((e)=>e._id===examId)?.name || exams.find((e)=>e._id===examId)?.code || 'Selected exam'}</Text>
-          <Text style={styles.profileLine}>Subjects             {subjects.filter((s)=>selectedSubjects.includes(s._id)).map((s)=>s.name).slice(0,3).join(', ') || 'Selected subjects'}</Text>
+          <Text style={styles.profileLine}>Examinations   {exams.find((e)=>String(idOf(e))===String(examId))?.name || exams.find((e)=>String(idOf(e))===String(examId))?.code || 'Selected exam'}</Text>
+          <Text style={styles.profileLine}>Subjects             {subjects.filter((s)=>selectedSubjects.includes(idOf(s))).map((s)=>s.name).slice(0,3).join(', ') || 'Selected subjects'}</Text>
           <Text style={styles.profileLine}>Study goals      {goal || 'Set your goal'}</Text>
         </View>
         <FigmaButton title="Continue" onPress={() => navigation.replace('Main')} style={{ width: '100%', marginTop: 24 }} />
       </View>
     );
   }
+
+  const selectedExam = exams.find((e) => String(idOf(e)) === String(examId));
+  const isJamb = /jamb/i.test(`${selectedExam?.name || ''} ${selectedExam?.code || ''}`);
+  const maxSubjects = isJamb ? 4 : 6;
 
   const stepIndex = step === 'exam' ? 1 : step === 'subjects' ? 2 : 3;
   const stepTotal = 3;
@@ -130,7 +171,7 @@ export default function OnboardingScreen({ navigation }) {
         </Text>
         <Text style={styles.subtitle}>
           {step === 'exam' && 'Choose the exam you are preparing for.'}
-          {step === 'subjects' && 'Pick at least 4 subjects you want to study.'}
+          {step === 'subjects' && (isJamb ? 'Choose exactly 4 subjects for JAMB (English included).' : 'Pick between 4 and 6 subjects you want to study.')}
           {step === 'prefs' && "Let's create a study routine that works for you."}
         </Text>
       </View>
@@ -141,10 +182,12 @@ export default function OnboardingScreen({ navigation }) {
         <>
           <View style={styles.row}>
             {exams.map((exam) => {
-              const active = examId === exam._id;
+              const active = String(examId) === String(idOf(exam));
+              const logo = logoForExam(exam);
               return (
-                <TouchableOpacity key={exam._id} style={[styles.examCard, active && styles.examCardActive]} onPress={() => chooseExam(exam._id)} activeOpacity={0.85}>
+                <TouchableOpacity key={idOf(exam)} style={[styles.examCard, active && styles.examCardActive]} onPress={() => chooseExam(idOf(exam))} activeOpacity={0.85}>
                   <View style={[styles.radio, active && styles.radioActive]}>{active ? <View style={styles.radioDot} /> : null}</View>
+                  {logo ? <Image source={logo} style={styles.examLogo} resizeMode="contain" /> : null}
                   <Text style={[styles.examText, active && styles.examTextActive]}>{exam.name || exam.code}</Text>
                 </TouchableOpacity>
               );
@@ -154,6 +197,9 @@ export default function OnboardingScreen({ navigation }) {
             <TouchableOpacity style={styles.retry} onPress={() => { setMessage(''); setAttempt((v) => v + 1); }}><Text style={styles.retryText}>Retry exams</Text></TouchableOpacity>
           ) : null}
           <FigmaButton title="Continue" onPress={() => examId ? setStep('subjects') : setMessage('Choose an exam to continue.')} style={{ marginTop: 24 }} />
+          {route.params?.fromSettings ? (
+            <TouchableOpacity style={styles.secondaryLink} onPress={() => navigation.goBack()}><Text style={styles.secondaryText}>Back</Text></TouchableOpacity>
+          ) : null}
         </>
       )}
 
@@ -161,17 +207,20 @@ export default function OnboardingScreen({ navigation }) {
         <>
           <View style={styles.row}>
             {subjects.map((subject) => {
-              const active = selectedSubjects.includes(subject._id);
+              const active = selectedSubjects.includes(idOf(subject));
               return (
-                <TouchableOpacity key={subject._id} style={[styles.subjectChip, active && styles.subjectChipActive]} onPress={() => toggleSubject(subject._id)} activeOpacity={0.85}>
+                <TouchableOpacity key={idOf(subject)} style={[styles.subjectChip, active && styles.subjectChipActive]} onPress={() => toggleSubject(idOf(subject))} activeOpacity={0.85}>
                   <Text style={[styles.subjectText, active && styles.subjectTextActive]}>{subject.name}</Text>
                   {active ? <Ionicons name="checkmark-circle" size={16} color={colors.brand} style={{ marginLeft: 6 }} /> : null}
                 </TouchableOpacity>
               );
             })}
           </View>
-          <Text style={styles.counter}>{selectedSubjects.length} selected</Text>
-          <FigmaButton title="Continue" onPress={() => selectedSubjects.length >= 4 ? setStep('prefs') : setMessage('Choose at least 4 subjects.')} style={{ marginTop: 18 }} />
+          {subjects.length === 0 && examId ? (
+            <TouchableOpacity style={styles.retry} onPress={() => chooseExam(examId)}><Text style={styles.retryText}>Retry subjects</Text></TouchableOpacity>
+          ) : null}
+          <Text style={styles.counter}>{selectedSubjects.length} of {maxSubjects} selected</Text>
+          <FigmaButton title="Continue" onPress={() => (isJamb ? selectedSubjects.length === 4 : selectedSubjects.length >= 4 && selectedSubjects.length <= 6) ? setStep('prefs') : setMessage(isJamb ? 'Choose exactly 4 subjects for JAMB.' : 'Choose between 4 and 6 subjects.')} style={{ marginTop: 18 }} />
           <TouchableOpacity style={styles.secondaryLink} onPress={() => setStep('exam')}><Text style={styles.secondaryText}>Back</Text></TouchableOpacity>
         </>
       )}
@@ -215,7 +264,7 @@ export default function OnboardingScreen({ navigation }) {
 
 const makeStyles = (colors) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.white },
+    container: { flex: 1, backgroundColor: colors.surface },
     content: { padding: 24, paddingTop: 48, paddingBottom: 40 },
     centered: { justifyContent: 'center', alignItems: 'center' },
     top: { alignItems: 'center', marginBottom: 8 },
@@ -226,14 +275,15 @@ const makeStyles = (colors) =>
     noticeText: { color: colors.danger, fontSize: 13, lineHeight: 18 },
     label: { color: colors.primaryDark, fontSize: 16, fontWeight: '700', marginTop: 16, marginBottom: 12 },
     row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-    examCard: { minWidth: '47%', flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+    examCard: { minWidth: '47%', flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+    examLogo: { width: 44, height: 44, marginRight: 10 },
     examCardActive: { borderColor: colors.brand, backgroundColor: colors.primarySoft },
     radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.line, marginRight: 10, alignItems: 'center', justifyContent: 'center' },
     radioActive: { borderColor: colors.brand },
     radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.brand },
     examText: { color: colors.textBody, fontSize: 14, fontWeight: '600', flexShrink: 1 },
     examTextActive: { color: colors.primaryDark },
-    subjectChip: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, marginBottom: 4 },
+    subjectChip: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, marginBottom: 4 },
     subjectChipActive: { borderColor: colors.brand, backgroundColor: colors.primarySoft },
     subjectText: { color: colors.textBody, fontSize: 13, fontWeight: '500' },
     subjectTextActive: { color: colors.primaryDark, fontWeight: '700' },

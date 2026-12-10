@@ -1,19 +1,26 @@
 import axios from 'axios';
-import * as SecureStore from 'expo-secure-store';
+import { tokenStore } from './tokenStore';
 
 export const API_URL =
   process.env.EXPO_PUBLIC_API_URL || 'https://examprep-ng-api.onrender.com';
 
+// Some carriers/DNS setups cannot resolve or reach onrender.com from the phone
+// (the same host also fails in the mobile browser). This proxy forwards to the
+// same backend over a different domain; used only after direct calls fail.
+export const FALLBACK_API_URL =
+  process.env.EXPO_PUBLIC_API_FALLBACK_URL ||
+  'https://8091-agrdg5yzcou664c2p63q54qfze.instabox.tech/api/v1';
+
 const api = axios.create({
   baseURL: `${API_URL}/api/v1`,
-  // The backend runs on Render's free tier and cold-starts for 30-60s after
-  // ~15min idle. 20s was too short and timed out mid-wake, surfacing as a
-  // generic "Registration failed". 60s comfortably covers a cold start.
-  timeout: 60000,
+  // Budget: 30s per attempt. The launch handshake absorbs Render cold starts
+  // (20-60s after ~15min idle) before the user acts; one same-origin retry
+  // still covers a request that lands mid-wake.
+  timeout: 30000,
 });
 
 api.interceptors.request.use(async (config) => {
-  const token = await SecureStore.getItemAsync('token');
+  const token = await tokenStore.get();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -26,14 +33,24 @@ api.interceptors.response.use(
   (res) => res,
   async (err) => {
     const cfg = err?.config;
-    if (!err || !cfg || cfg.__coldStartRetried) throw err;
+    if (!err || !cfg) throw err;
     const status = err?.response?.status;
     const isNetworkFailure =
       !err.response || RETRYABLE_CODES.has(err.code) || status === 502 || status === 503 || status === 504;
     if (!isNetworkFailure) throw err;
-    cfg.__coldStartRetried = true;
-    await new Promise((r) => setTimeout(r, 3000));
-    return api(cfg);
+    if (!cfg.__coldStartRetried) {
+      cfg.__coldStartRetried = true;
+      await new Promise((r) => setTimeout(r, 3000));
+      return api(cfg);
+    }
+    const isUnreachable =
+      ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET'].includes(err.code) || (!err.response && !err.code);
+    if (!cfg.__fallbackTried && isUnreachable && FALLBACK_API_URL) {
+      cfg.__fallbackTried = true;
+      cfg.baseURL = FALLBACK_API_URL;
+      return api(cfg);
+    }
+    throw err;
   },
 );
 
@@ -49,15 +66,21 @@ export const unwrapList = (res, key) => {
   return [];
 };
 
+// Render free tier sleeps when idle; the first call can take 20-60s while it
+// wakes. Fire this on app launch so the server is awake before the user acts.
+export const pingHealth = () => api.get('/health', { timeout: 15000 }).catch(() => null);
+
 export const authAPI = {
-  register: (data) => api.post('/auth/register', data),
-  verifyOtp: (email, code) => api.post('/auth/verify-otp', { email, code }),
-  resendOtp: (email) => api.post('/auth/resend-otp', { email }),
-  login: (email, password) => api.post('/auth/login', { email, password }),
-  forgotPassword: (email) => api.post('/auth/forgot-password', { email }),
+  register: (data) => api.post('/auth/register', data, { timeout: 30000 }),
+  verifyOtp: (email, code) => api.post('/auth/verify-otp', { email, code }, { timeout: 30000 }),
+  resendOtp: (email) => api.post('/auth/resend-otp', { email }, { timeout: 30000 }),
+  login: (email, password) => api.post('/auth/login', { email, password }, { timeout: 30000 }),
+  forgotPassword: (email) => api.post('/auth/forgot-password', { email }, { timeout: 30000 }),
   resetPassword: (email, code, new_password) =>
-    api.post('/auth/reset-password', { email, code, new_password }),
+    api.post('/auth/reset-password', { email, code, new_password }, { timeout: 30000 }),
   getMe: () => api.get('/users/me'),
+  acceptAdminInvite: (token, full_name, password) =>
+    api.post('/auth/accept-admin-invite', { token, full_name, password }, { timeout: 30000 }),
   completeOnboarding: (exam_id, subject_ids) =>
     api.patch('/users/me/onboarding', { exam_id, subject_ids }),
   updateSettings: (settings) => api.patch('/users/me/settings', settings),
@@ -121,8 +144,11 @@ export const analyticsAPI = {
 export const classesAPI = {
   list: () => api.get('/classes'),
   join: (joinCode) => api.post('/classes/join', { join_code: joinCode }),
-  assignments: (classId) => api.get(`/classes/${classId}/assignments`),
-  results: (classId) => api.get(`/classes/${classId}/results`),
+  assignments: (classId, params = {}) => api.get(`/classes/${classId}/assignments`, { params }),
+  results: (classId, params = {}) => api.get(`/classes/${classId}/results`, { params }),
+  exportPath: (classId) => `/classes/${classId}/results/export`,
+  resultsExport: (classId) =>
+    api.get(`/classes/${classId}/results/export`, { responseType: 'text', transformResponse: [(data) => data], timeout: 60000 }),
 };
 
 export const bookmarksAPI = {
@@ -142,13 +168,35 @@ export const teacherAPI = {
   assignments: (classId, params = {}) => api.get(`/classes/${classId}/assignments`, { params }),
   results: (classId, params = {}) => api.get(`/classes/${classId}/results`, { params }),
   exportPath: (classId) => `/classes/${classId}/results/export`,
+  resultsExport: (classId) =>
+    api.get(`/classes/${classId}/results/export`, { responseType: 'text', transformResponse: [(data) => data], timeout: 60000 }),
 };
 
 export const adminAPI = {
-  analytics: () => api.get('/admin/analytics'),
+  analytics: (params = {}) => api.get('/admin/analytics', { params }),
   users: (params = {}) => api.get('/admin/users', { params }),
+  updateUser: (id, data) => api.patch(`/admin/users/${id}`, data),
+  teachers: (params = {}) => api.get('/admin/teachers', { params }),
+  approveTeacher: (id, decision) => api.patch(`/admin/teachers/${id}/approval`, { decision }),
+  inviteAdmin: (email) => api.post('/admin/invites', { email }),
   questions: (params = {}) => api.get('/admin/questions', { params }),
+  questionStatus: (id, status) => api.patch(`/admin/questions/${id}/status`, { status }),
   reports: (params = {}) => api.get('/admin/reports', { params }),
+  resolveReport: (id, action, resolution) => api.patch(`/admin/reports/${id}`, { action, resolution }),
+  createQuestion: (data) => api.post('/admin/questions', data),
+  question: (id) => api.get(`/admin/questions/${id}`),
+  updateQuestion: (id, data) => api.patch(`/admin/questions/${id}`, data),
+  draftExplanation: (id) => api.post(`/admin/questions/${id}/draft-explanation`),
+  bulkQuestions: (csvText) => {
+    const form = new FormData();
+    form.append('file', new Blob([csvText], { type: 'text/csv' }), 'questions.csv');
+    return api.post('/admin/questions/bulk-csv', form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
+  },
+  bulkQuestionsFile: (asset) => {
+    const form = new FormData();
+    form.append('file', { uri: asset.uri, name: asset.name || 'questions.csv', type: asset.mimeType || 'text/csv' });
+    return api.post('/admin/questions/bulk-csv', form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 });
+  },
 };
 
 export default api;

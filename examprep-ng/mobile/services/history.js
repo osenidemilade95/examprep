@@ -21,5 +21,8 @@ export const averageScore = (sessions) => {
 export const findRunningMock = (sessions) =>
   sessions.find((s) => s.mode === 'cbt' && s.status === 'in_progress');
 
+export const findRunningPractice = (sessions) =>
+  sessions.find((s) => s.mode === 'practice' && s.status === 'in_progress');
+
 export const resumeSession = (navigation, session) =>
   navigation.navigate(session.mode === 'cbt' ? 'CBT' : 'Practice', { resumeSessionId: session._id });

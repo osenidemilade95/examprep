@@ -13,24 +13,45 @@ export default function LoginScreen({ navigation, route }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [slowHint, setSlowHint] = useState(false);
   const [notice, setNotice] = useState('');
+  const [needsVerify, setNeedsVerify] = useState(false);
+  const [accountBlocked, setAccountBlocked] = useState(false);
 
   useEffect(() => {
     if (route.params?.notice) setNotice(route.params.notice);
   }, [route.params?.notice]);
 
+  useEffect(() => {
+    if (!loading) { setSlowHint(false); return undefined; }
+    const id = setTimeout(() => setSlowHint(true), 8000);
+    return () => clearTimeout(id);
+  }, [loading]);
+
   const handleLogin = async () => {
     setNotice('');
+    setNeedsVerify(false);
+    setAccountBlocked(false);
     if (!email || !password) {
       setNotice('Please enter your email and password.');
       return;
     }
     setLoading(true);
     try {
-      const res = await authAPI.login(email.trim(), password);
+      const res = await authAPI.login(email.trim().toLowerCase(), password);
       const data = res?.data?.data || {};
       await login(data.token, data.user);
     } catch (err) {
+      if (err?.response?.data?.error?.code === 'ACCOUNT_DISABLED') {
+        setNotice(err.response.data.error.message || 'This account is no longer available. Please create a new account.');
+        setAccountBlocked(true);
+        return;
+      }
+      if (err?.response?.data?.error?.code === 'ACCOUNT_NOT_VERIFIED') {
+        setNotice(err.response.data.error.message || 'Please verify your email first.');
+        setNeedsVerify(true);
+        return;
+      }
       const status = err?.response?.status;
       if (status >= 500 || err?.code === 'ECONNABORTED') {
         setNotice('The service is waking up. Please try again in a moment.');
@@ -45,17 +66,27 @@ export default function LoginScreen({ navigation, route }) {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.white }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.surface }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <View style={styles.top}>
           <BrandMark width={250} height={62} style={styles.logo} />
           <Text style={styles.title}>Log In</Text>
-          <Text style={styles.subtitle}>Welcome back Ada! Please login to continue</Text>
+          <Text style={styles.subtitle}>Welcome back! Please login to continue</Text>
         </View>
 
         {notice ? (
           <View style={styles.notice}>
             <Text style={styles.noticeText}>{notice}</Text>
+            {needsVerify ? (
+              <TouchableOpacity onPress={() => navigation.navigate('VerifyEmail', { email: email.trim() })} style={{ marginTop: 10, paddingVertical: 4 }}>
+                <Text style={styles.verifyLink}>Verify your email →</Text>
+              </TouchableOpacity>
+            ) : null}
+            {accountBlocked ? (
+              <TouchableOpacity onPress={() => navigation.navigate('Register')} style={{ marginTop: 10, paddingVertical: 4 }}>
+                <Text style={styles.verifyLink}>Create a new account →</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         ) : null}
 
@@ -83,9 +114,14 @@ export default function LoginScreen({ navigation, route }) {
         </TouchableOpacity>
 
         <FigmaButton title="Log In" onPress={handleLogin} loading={loading} style={styles.cta} />
+        {slowHint ? <Text style={styles.hint}>Still waking the server — the first load can take up to a minute. Keep this screen open.</Text> : null}
 
         <TouchableOpacity onPress={() => navigation.navigate('Register')} style={styles.link}>
           <Text style={styles.linkText}>Don't have an account? <Text style={styles.linkAccent}>Sign Up</Text></Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity onPress={() => navigation.navigate('AcceptInvite')} style={[styles.link, { marginTop: 6 }]}>
+          <Text style={styles.linkText}>Have an admin invite? <Text style={styles.linkAccent}>Accept invite</Text></Text>
         </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -96,7 +132,7 @@ const makeStyles = (colors) =>
   StyleSheet.create({
     container: {
       flexGrow: 1,
-      backgroundColor: colors.white,
+      backgroundColor: colors.surface,
       paddingHorizontal: 24,
       paddingTop: 72,
       paddingBottom: 32,
@@ -105,8 +141,10 @@ const makeStyles = (colors) =>
     logo: { marginBottom: 36 },
     title: { fontSize: 36, lineHeight: 44, fontWeight: '700', color: colors.primaryDark, marginBottom: 10, textAlign: 'center' },
     subtitle: { fontSize: 13, lineHeight: 20, color: colors.textBody, textAlign: 'center' },
+  hint: { color: colors.muted, fontSize: 12, marginTop: 10, textAlign: 'center', lineHeight: 17 },
     notice: { backgroundColor: colors.dangerSoft, borderLeftWidth: 3, borderLeftColor: colors.danger, padding: 12, borderRadius: 8, marginBottom: 16 },
     noticeText: { color: colors.danger, fontSize: 13, lineHeight: 18 },
+  verifyLink: { color: colors.brand, fontSize: 14, fontWeight: '700' },
     forgotLink: { alignSelf: 'flex-start', marginTop: -2, marginBottom: 28 },
     forgotText: { color: colors.textBody, fontSize: 13 },
     forgotAccent: { color: colors.brand, fontWeight: '600' },

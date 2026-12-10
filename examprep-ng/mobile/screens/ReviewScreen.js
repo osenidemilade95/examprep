@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { useTabBarScroll } from '../App';
 import {
   View,
   Text,
@@ -24,6 +25,7 @@ const modeLabel = (mode) => (mode === 'cbt' ? 'CBT Mock' : 'Practice');
 
 export default function ReviewScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
+  const onScroll = useTabBarScroll();
   const [sessions, setSessions] = useState([]);
   const [total, setTotal] = useState(0);
   const [filter, setFilter] = useState('all');
@@ -51,6 +53,8 @@ export default function ReviewScreen({ navigation }) {
 
   return (
     <ScrollView
+      onScroll={onScroll}
+      onScrollEventThrottle={16}
       style={styles.container}
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.brand} />}
@@ -127,7 +131,7 @@ export default function ReviewScreen({ navigation }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white },
+  container: { flex: 1, backgroundColor: colors.surface },
   content: { padding: 16, paddingBottom: 32 },
   eyebrow: { color: colors.brand, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 8 },
   title: { fontSize: 30, fontWeight: '700', color: colors.primaryDark, marginBottom: 4 },
@@ -138,7 +142,7 @@ const makeStyles = (colors) => StyleSheet.create({
   summaryLabel: { color: colors.muted, fontSize: 11, marginTop: 3 },
   summaryDivider: { width: 1, height: 34, backgroundColor: colors.line },
   filterRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-  filterChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
+  filterChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   filterChipActive: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
   filterText: { color: colors.muted, fontSize: 12, fontWeight: '600' },
   filterTextActive: { color: colors.white },
@@ -146,7 +150,7 @@ const makeStyles = (colors) => StyleSheet.create({
   emptyCard: { backgroundColor: colors.surfaceAlt, borderRadius: 16, padding: 28, alignItems: 'center', borderWidth: 1, borderColor: colors.line },
   emptyTitle: { color: colors.primaryDark, fontSize: 17, fontWeight: '700', marginTop: 10, marginBottom: 6 },
   emptyText: { color: colors.muted, textAlign: 'center', lineHeight: 20 },
-  card: { flexDirection: 'row', backgroundColor: colors.white, borderRadius: 16, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: colors.line, alignItems: 'center' },
+  card: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: 16, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: colors.line, alignItems: 'center' },
   cardLeft: { width: 64, alignItems: 'center', justifyContent: 'center', marginRight: 12, paddingRight: 12, borderRightWidth: 1, borderRightColor: colors.line },
   scoreBig: { fontSize: 20, fontWeight: '800' },
   scoreSmall: { color: colors.muted, fontSize: 11, marginTop: 2 },

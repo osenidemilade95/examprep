@@ -2,7 +2,7 @@
   "expo": {
     "name": "ExamPrep NG",
     "slug": "examprep-ng",
-    "version": "1.0.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "splash": {
@@ -27,15 +27,21 @@
       },
       "package": "com.examprep.ng",
       "permissions": [
-        "android.permission.READ_CONTACTS",
-        "android.permission.WRITE_CONTACTS"
-      ]
+        "android.permission.READ_CONTACTS"
+      ],
+      "versionCode": 3
     },
     "plugins": [
       [
         "expo-contacts",
         {
           "contactsPermission": "Allow ExamPrep NG to choose who can reach you while you study."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow ExamPrep NG to access your photos to set your profile picture."
         }
       ]
     ],
@@ -48,6 +54,8 @@
         "projectId": "98bb3d44-3b47-401a-82ec-e1445701656d"
       }
     },
-    "owner": "pelumixs-team"
+    "owner": "pelumixs-team",
+    "scheme": "examprepng",
+    "runtimeVersion": "1.2.0"
   }
 }

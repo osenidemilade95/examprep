@@ -9,9 +9,11 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Share,
 } from 'react-native';
 import { bookmarksAPI, sessionAPI, unwrap } from '../services/api';
-import { optionRows } from '../services/ui';
+import { optionRows, idOf } from '../services/ui';
+import { APP_DOWNLOAD_LINK, resultDeepLink, createSharedResult } from '../services/links';
 
 const CONFETTI_COLORS = ['#0866F5', '#2456D8', '#83B7FF', '#F59E0B', '#43A047', '#031D57'];
 
@@ -82,6 +84,10 @@ export default function ResultScreen({ route, navigation }) {
   const [questions, setQuestions] = useState(reviewQuestions || passedResult?.items || []);
   const [loading, setLoading] = useState(Boolean(sessionId) || (Array.isArray(sessionIds) && sessionIds.length > 0));
   const [bookmarked, setBookmarked] = useState({});
+  const [filter, setFilter] = useState('all');
+  const [retakeInfo, setRetakeInfo] = useState(null);
+  const [sharing, setSharing] = useState(false);
+  const retakeInfoRef = useRef(null);
 
   useEffect(() => {
     bookmarksAPI
@@ -115,6 +121,15 @@ export default function ResultScreen({ route, navigation }) {
         const agg = { raw_score: 0, total_questions: 0, correct: 0, wrong: 0, skipped: 0 };
         reviews.forEach((payload) => {
           if (!payload) return;
+          if (!retakeInfoRef.current) {
+            const meta = payload.session || payload.result || {};
+            retakeInfoRef.current = {
+              mode: meta.mode || payload.mode || null,
+              examId: idOf(meta.exam) || meta.exam_id || null,
+              subjectId: idOf(meta.subject) || meta.subject_id || null,
+              assignmentId: meta.assignment_id || meta.assignment?._id || meta.assignment?.id || null,
+            };
+          }
           const r = payload.result || {};
           agg.raw_score += Number(r.raw_score ?? r.correct ?? 0);
           agg.total_questions += Number(r.total_questions ?? 0);
@@ -123,6 +138,7 @@ export default function ResultScreen({ route, navigation }) {
           agg.skipped += Number(r.skipped ?? 0);
           (payload.questions || []).forEach((q) => mergedQuestions.push(q));
         });
+        if (retakeInfoRef.current) setRetakeInfo(retakeInfoRef.current);
         const computed = agg.total_questions ? Math.round((agg.raw_score / agg.total_questions) * 100) : null;
         setResult((current) => current || { ...agg, percentage: computed });
         setQuestions(mergedQuestions);
@@ -165,6 +181,7 @@ export default function ResultScreen({ route, navigation }) {
     isCorrect: q.is_correct ?? q.isCorrect ?? false,
     explanation: q.explanation_text || q.explanation || '',
     topic: q.topic?.name || '',
+    flagged: Boolean(q.is_flagged_for_review ?? q.isFlagged),
   }));
 
   return (
@@ -187,13 +204,57 @@ export default function ResultScreen({ route, navigation }) {
         </View>
       </View>
 
+      <TouchableOpacity
+        style={styles.shareBtn}
+        activeOpacity={0.85}
+        onPress={async () => {
+            if (sharing) return;
+            setSharing(true);
+            let webUrl = resultDeepLink(sessionId || sessionIds?.[0]);
+            try {
+              webUrl = await createSharedResult({
+                name: result?.student_name || result?.user_name || undefined,
+                correct, total, percentage,
+                questions: rows.map((r) => ({ stem: r.stem, selected: r.selected, correct: r.correct, is_correct: r.isCorrect, explanation: r.explanation, topic: r.topic })),
+              });
+            } catch (_) {}
+            setSharing(false);
+            Share.share({
+              message: `I scored ${correct}/${total}${percentage != null ? ` (${percentage}%)` : ''} on ExamPrep NG! ${passed ? 'Practice is paying off.' : 'Reviewing my mistakes and going again.'}\nSee my result: ${webUrl}\nDownload ExamPrep NG and start practicing: ${APP_DOWNLOAD_LINK}`,
+            }).catch(() => {});
+          }}
+      >
+        <Text style={styles.shareBtnText}>{sharing ? 'Creating link…' : 'Share result'}</Text>
+      </TouchableOpacity>
+
       <Text style={styles.sectionTitle}>Answer Review</Text>
+      <View style={styles.filterRow}>
+        {[
+          { key: 'all', label: `All (${rows.length})` },
+          { key: 'correct', label: `Correct (${rows.filter((r) => r.isCorrect).length})` },
+          { key: 'wrong', label: `Wrong (${rows.filter((r) => !r.isCorrect).length})` },
+          { key: 'flagged', label: `Flagged (${rows.filter((r) => r.flagged).length})` },
+        ].map((f) => (
+          <TouchableOpacity
+            key={f.key}
+            style={[styles.filterChip, filter === f.key && styles.filterChipActive]}
+            onPress={() => setFilter(f.key)}
+          >
+            <Text style={[styles.filterChipText, filter === f.key && styles.filterChipTextActive]}>{f.label}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {filter !== 'all' && rows.length > 0 && rows.filter((row) => filter === 'correct' ? row.isCorrect : filter === 'wrong' ? !row.isCorrect : row.flagged).length === 0 ? (
+        <Text style={styles.emptyFilter}>No {filter} answers in this session.</Text>
+      ) : null}
       {rows.length === 0 && (
         <View style={styles.emptyCard}>
           <Text style={styles.emptyText}>No answer details available for this session.</Text>
         </View>
       )}
-      {rows.map((row) => (
+      {rows
+        .filter((row) => filter === 'all' || (filter === 'correct' && row.isCorrect) || (filter === 'wrong' && !row.isCorrect) || (filter === 'flagged' && row.flagged))
+        .map((row) => (
         <View
           key={row.id}
           style={[styles.reviewCard, row.isCorrect ? styles.correctCard : styles.wrongCard]}
@@ -218,6 +279,7 @@ export default function ResultScreen({ route, navigation }) {
           <Text style={styles.answerLine}>
             Yours: {row.selected || 'Skipped'} · Correct: {row.correct || '—'}{' '}
             {row.isCorrect ? '✅' : '❌'}
+            {row.flagged ? '  🚩 Flagged' : ''}
           </Text>
           <Text style={styles.explanation}>
             {row.explanation || 'Explanation not available for this question'}
@@ -233,6 +295,22 @@ export default function ResultScreen({ route, navigation }) {
         </View>
       ))}
 
+      {retakeInfo && !retakeInfo.assignmentId ? (
+        <TouchableOpacity
+          style={[styles.button, styles.retakeBtn]}
+          activeOpacity={0.85}
+          onPress={() => {
+            if (retakeInfo.mode === 'cbt') {
+              navigation.replace('CBT', { mode: 'exam', examId: retakeInfo.examId || undefined, subjectId: retakeInfo.subjectId || undefined });
+            } else {
+              navigation.replace('Practice', { examId: retakeInfo.examId || undefined, subjectId: retakeInfo.subjectId || undefined });
+            }
+          }}
+        >
+          <Text style={styles.buttonText}>{retakeInfo.mode === 'cbt' ? 'Retake mock' : 'Practice again'}</Text>
+        </TouchableOpacity>
+      ) : null}
+
       <TouchableOpacity
         style={styles.button}
         onPress={() => navigation.navigate('Main', { screen: 'Dashboard' })}
@@ -244,7 +322,7 @@ export default function ResultScreen({ route, navigation }) {
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.white, padding: 16 },
+  container: { flex: 1, backgroundColor: colors.surface, padding: 16 },
   centred: { justifyContent: 'center', alignItems: 'center' },
   subtext: { color: colors.muted, marginTop: 12 },
   scoreCard: {
@@ -268,9 +346,17 @@ const makeStyles = (colors) => StyleSheet.create({
   red: { color: colors.danger },
   grey: { color: colors.muted },
   sectionTitle: { fontSize: 20, fontWeight: '700', color: colors.primaryDark, marginBottom: 12 },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
+  filterChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  filterChipActive: { backgroundColor: colors.primarySoft, borderColor: colors.brand },
+  filterChipText: { color: colors.textBody, fontSize: 12, fontWeight: '600' },
+  filterChipTextActive: { color: colors.primaryDark, fontWeight: '700' },
+  emptyFilter: { color: colors.muted, fontSize: 13, marginBottom: 12 },
+  shareBtn: { backgroundColor: colors.brand, borderRadius: 12, paddingVertical: 13, alignItems: 'center', marginBottom: 18 },
+  shareBtnText: { color: colors.white, fontSize: 14, fontWeight: '700' },
   emptyCard: { backgroundColor: colors.surfaceAlt, borderRadius: 12, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: colors.line },
   emptyText: { color: colors.muted, textAlign: 'center' },
-  reviewCard: { borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, backgroundColor: colors.white },
+  reviewCard: { borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, backgroundColor: colors.surface },
   correctCard: { borderColor: '#BFE7C5', backgroundColor: '#F8FCF8' },
   wrongCard: { borderColor: '#F2CACA', backgroundColor: '#FFF9F9' },
   qNumber: { color: colors.brand, fontWeight: '700', marginBottom: 6 },
@@ -283,5 +369,6 @@ const makeStyles = (colors) => StyleSheet.create({
   rowAction: { color: colors.brand, fontSize: 13, fontWeight: '600' },
   explanation: { color: colors.muted, fontSize: 12, fontStyle: 'italic', marginTop: 6, lineHeight: 18 },
   button: { backgroundColor: colors.primaryDark, borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 8, marginBottom: 24 },
+  retakeBtn: { backgroundColor: colors.brand, marginBottom: 10 },
   buttonText: { color: colors.white, fontWeight: '700', fontSize: 16 },
 });
