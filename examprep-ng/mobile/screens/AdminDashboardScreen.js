@@ -3,6 +3,7 @@ import { useTabBarScroll } from '../App';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useScreenTheme } from '../theme';
+import { registerTourAnchor } from '../components/AppTour';
 import { adminAPI, unwrap } from '../services/api';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback } from 'react';
@@ -46,9 +47,9 @@ export default function AdminDashboardScreen({ navigation }) {
           ))}
         </View>
       ) : null}
-      <View style={styles.grid}>
+      <View style={styles.grid} onLayout={(e) => registerTourAnchor('admin-home', e.nativeEvent.layout)}>
         {ITEMS.map((item) => (
-          <TouchableOpacity key={item.title} style={styles.card} activeOpacity={0.85} onPress={() => navigation.navigate(item.route)}>
+          <TouchableOpacity key={item.title} style={styles.card} activeOpacity={0.85} onLayout={(e) => { if (item.title === 'Exam Management') registerTourAnchor('admin-questions', e.nativeEvent.layout); }} onPress={() => navigation.navigate(item.route)}>
             <View style={styles.iconWrap}><Ionicons name={item.icon} size={22} color={colors.brand} /></View>
             <Text style={styles.cardTitle}>{item.title}</Text>
             <Text style={styles.cardDetail}>{item.detail}</Text>

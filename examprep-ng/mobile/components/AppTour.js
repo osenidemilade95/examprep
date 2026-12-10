@@ -1,151 +1,188 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useScreenTheme } from '../theme';
 import { useReducedMotion } from '../motion';
 
-export const TOUR_STEPS = {
+// Spotlight registry: screens register element measurements by tour anchor id.
+const anchors = new Map();
+export const registerTourAnchor = (id, layout) => { anchors.set(id, layout); };
+export const getTourAnchor = (id) => anchors.get(id) || null;
+
+const STEPS = {
   student: [
     {
-      icon: 'home-outline',
-      title: 'Welcome home',
-      body: 'Your dashboard shows your streak, today’s remaining practice and mocks, your exam countdown, and quick shortcuts. Everything important lives here.',
+      anchor: 'dash-avatar',
+      screen: 'Dashboard',
+      title: 'Your profile',
+      body: 'Your photo lives here. Tap it anytime to open Settings — where you can change your exam and subjects.',
     },
     {
-      icon: 'stopwatch-outline',
-      title: 'Mock & Study',
-      body: 'Practice instantly with feedback, or take a timed CBT mock just like exam day. You can pause, come back later, and resume exactly where you stopped.',
+      anchor: 'dash-hero',
+      screen: 'Dashboard',
+      title: 'Start practicing',
+      body: 'One tap opens Study mode with instant feedback. Your registered exam and subjects are already selected.',
     },
     {
-      icon: 'analytics-outline',
-      title: 'Progress & Weak Topics',
-      body: 'See your subject mastery, weakest topics, and your next practice step. Weak topics move to the front so you fix what costs marks.',
+      anchor: 'dash-today',
+      screen: 'Dashboard',
+      title: "Today's limits",
+      body: 'See exactly how many practice questions and mocks you have left today, per subject. They reset at midnight.',
     },
     {
-      icon: 'flag-outline',
-      title: 'Flag & report questions',
-      body: 'Flag a question during a mock, and in Review you’ll see the correct answer, an explanation, and a Report button if an answer looks wrong.',
+      anchor: 'tab-study',
+      screen: 'Mock & Study tab',
+      title: 'Mocks & Study',
+      body: 'Practice untimed here, or switch to Exam mode for a timed CBT mock. Leave mid-test and resume right where you stopped.',
     },
     {
-      icon: 'eye-outline',
-      title: 'Focus Mode',
-      body: 'Turn on Focus Mode in Settings to hide distractions, let only your chosen people and apps through, and keep screenshots blocked during mocks.',
+      anchor: 'settings-tour',
+      screen: 'Settings',
+      title: 'Replay anytime',
+      body: 'Open Settings → Replay app tour whenever you need a refresher. Focus Mode controls also live in Settings.',
     },
   ],
   teacher: [
     {
-      icon: 'school-outline',
+      anchor: 'teacher-classes',
+      screen: 'Teacher home',
       title: 'Your classes',
-      body: 'Create a class and share its 6-character join code. Students enrol themselves — no manual adding needed.',
+      body: 'Create a class and share its 6-character join code. Students enrol themselves with that code.',
     },
     {
-      icon: 'add-circle-outline',
+      anchor: 'teacher-assign',
+      screen: 'Teacher home',
       title: 'Set assignments',
-      body: 'Pick the class, exam, subject, topic, question count and deadline. Practice is untimed; CBT mocks are timed at exam pace, and every student gets the same set.',
+      body: 'Choose exam, subject, topic, question count and deadline. Practice is untimed; CBT mocks run at exam pace.',
     },
     {
-      icon: 'bar-chart-outline',
-      title: 'Results that work',
-      body: 'Track completion and scores per assignment, see class weak topics and the top performer, and download results as CSV.',
+      anchor: 'teacher-results',
+      screen: 'Teacher home',
+      title: 'Real results',
+      body: 'Completion, scores, weak topics and top performer per assignment — with CSV export for your records.',
     },
   ],
   admin: [
     {
-      icon: 'grid-outline',
-      title: 'Admin home',
-      body: 'Everything starts here: users, teachers, reports, the question bank, payments and analytics — all in plain cards.',
+      anchor: 'admin-home',
+      screen: 'Admin home',
+      title: 'Admin controls',
+      body: 'Users, teachers, reports, the question bank, payments and analytics — every sensitive action asks for confirmation first.',
     },
     {
-      icon: 'library-outline',
+      anchor: 'admin-questions',
+      screen: 'Admin home',
       title: 'Question bank',
-      body: 'Add questions, import them by CSV, draft explanations with AI, and move them Draft → Reviewed → Published after a second pair of eyes.',
-    },
-    {
-      icon: 'flag-outline',
-      title: 'Reports & users',
-      body: 'Fix questions students flag, resolve reports with a note they receive by email, and manage plans and approvals from the same screens.',
+      body: 'Add questions manually or by CSV, draft explanations with AI, then review and publish Draft → Reviewed → Published.',
     },
   ],
 };
 
-const roleSteps = (role) => TOUR_STEPS[role] || TOUR_STEPS.student;
-
-/**
- * First-run coach marks: swipeable highlight pages (dots, Next/Back/Skip).
- * Rendered by the app shell; `visible` + `onDone` controlled by the parent.
- */
 export default function AppTour({ visible, role, onDone }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const reduced = useReducedMotion();
-  const steps = roleSteps(role);
+  const { width } = useWindowDimensions();
+  const steps = STEPS[role] || STEPS.student;
   const [index, setIndex] = useState(0);
+  const [rect, setRect] = useState(null);
   const fade = useRef(new Animated.Value(1)).current;
 
+  const measure = useCallback((i) => {
+    const step = steps[i];
+    setRect(step ? getTourAnchor(step.anchor) : null);
+  }, [steps]);
+
   useEffect(() => {
-    if (visible) setIndex(0);
-  }, [visible]);
+    if (!visible) return undefined;
+    setIndex(0);
+    measure(0);
+    return undefined;
+  }, [visible, measure]);
 
   const goTo = useCallback((next) => {
-    if (reduced) { setIndex(next); return; }
+    if (reduced) { setIndex(next); measure(next); return; }
     Animated.timing(fade, { toValue: 0, duration: 120, useNativeDriver: true }).start(() => {
       setIndex(next);
+      measure(next);
       Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }).start();
     });
-  }, [fade, reduced]);
+  }, [fade, measure, reduced]);
 
   if (!visible) return null;
   const step = steps[index];
   const isLast = index === steps.length - 1;
+  const pad = 10;
+  const top = rect ? Math.max(8, rect.y - pad) : null;
+  const left = rect ? Math.max(8, rect.x - pad) : 24;
+  const holeW = rect ? rect.width + pad * 2 : width - 48;
+  const holeH = rect ? rect.height + pad * 2 : 120;
+  const tooltipBelow = !rect || top < 320;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onDone}>
-      <View style={styles.backdrop}>
-        <Animated.View style={[styles.card, reduced ? null : { opacity: fade }]}>
-          <View style={styles.iconWrap}><Ionicons name={step.icon} size={30} color={colors.brand} /></View>
-          <Text style={styles.title}>{step.title}</Text>
-          <Text style={styles.body}>{step.body}</Text>
+    <View style={styles.root} pointerEvents="box-none">
+      {/* dim layers around the spotlight hole */}
+      <View style={[styles.dim, { top: 0, left: 0, right: 0, height: top ?? 0 }]} />
+      <View style={[styles.dim, { top: (top ?? 0) + holeH, left: 0, right: 0, bottom: 0 }]} />
+      <View style={[styles.dim, { top: top ?? 0, left: 0, width: left, height: holeH }]} />
+      <View style={[styles.dim, { top: top ?? 0, right: 0, width: Math.max(0, width - left - holeW), height: holeH }]} />
+      {rect ? <View style={[styles.ring, { top, left, width: holeW, height: holeH }]} pointerEvents="none" /> : null}
 
-          <View style={styles.dots}>
-            {steps.map((_, i) => (
-              <View key={i} style={[styles.dot, i === index && styles.dotActive]} />
-            ))}
-          </View>
-
-          <View style={styles.actions}>
-            <TouchableOpacity onPress={onDone} style={styles.skipBtn} accessibilityLabel="Skip tour">
-              <Text style={styles.skipText}>Skip tour</Text>
-            </TouchableOpacity>
-            <View style={styles.navBtns}>
-              {index > 0 ? (
-                <TouchableOpacity onPress={() => goTo(index - 1)} style={styles.backBtn} accessibilityLabel="Previous tour step">
-                  <Text style={styles.backText}>Back</Text>
-                </TouchableOpacity>
-              ) : null}
-              <TouchableOpacity
-                onPress={() => (isLast ? onDone() : goTo(index + 1))}
-                style={styles.nextBtn}
-                accessibilityLabel={isLast ? 'Finish tour' : 'Next tour step'}
-              >
-                <Text style={styles.nextText}>{isLast ? "Let's go" : 'Next'}</Text>
+      <Animated.View
+        style={[
+          styles.card,
+          reduced ? null : { opacity: fade },
+          tooltipBelow
+            ? { top: (top ?? 0) + holeH + 16 }
+            : { bottom: 96 },
+        ]}
+      >
+        <Text style={styles.kicker}>{step.screen} · {index + 1} of {steps.length}</Text>
+        <Text style={styles.title}>{step.title}</Text>
+        <Text style={styles.body}>{step.body}</Text>
+        <View style={styles.dots}>
+          {steps.map((_, i) => (<View key={i} style={[styles.dot, i === index && styles.dotActive]} />))}
+        </View>
+        <View style={styles.actions}>
+          <TouchableOpacity onPress={onDone} style={styles.skipBtn} accessibilityLabel="Skip tour">
+            <Text style={styles.skipText}>Skip tour</Text>
+          </TouchableOpacity>
+          <View style={styles.navBtns}>
+            {index > 0 ? (
+              <TouchableOpacity onPress={() => goTo(index - 1)} style={styles.backBtn} accessibilityLabel="Previous tour step">
+                <Text style={styles.backText}>Back</Text>
               </TouchableOpacity>
-            </View>
+            ) : null}
+            <TouchableOpacity
+              onPress={() => (isLast ? onDone() : goTo(index + 1))}
+              style={styles.nextBtn}
+              accessibilityLabel={isLast ? 'Finish tour' : 'Next tour step'}
+            >
+              <Text style={styles.nextText}>{isLast ? "Let's go" : 'Next'}</Text>
+            </TouchableOpacity>
           </View>
-        </Animated.View>
-      </View>
-    </Modal>
+        </View>
+      </Animated.View>
+    </View>
   );
 }
 
 const makeStyles = (colors) => StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(3,29,87,0.55)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
-  card: { width: '100%', maxWidth: 420, backgroundColor: colors.surface, borderRadius: 24, padding: 26, alignItems: 'center', borderWidth: 1, borderColor: colors.line },
-  iconWrap: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
-  title: { color: colors.primaryDark, fontSize: 24, lineHeight: 30, fontWeight: '700', textAlign: 'center' },
-  body: { color: colors.textBody, fontSize: 15, lineHeight: 23, textAlign: 'center', marginTop: 12 },
-  dots: { flexDirection: 'row', gap: 7, marginTop: 22 },
+  root: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 },
+  dim: { position: 'absolute', backgroundColor: 'rgba(3,29,87,0.62)' },
+  ring: { position: 'absolute', borderWidth: 2.5, borderColor: colors.brand, borderRadius: 16 },
+  card: {
+    position: 'absolute', left: 20, right: 20,
+    backgroundColor: colors.surface, borderRadius: 20, padding: 22,
+    borderWidth: 1, borderColor: colors.line,
+    shadowColor: '#031D57', shadowOpacity: 0.25, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 10,
+  },
+  kicker: { color: colors.brand, fontSize: 12, fontWeight: '700', letterSpacing: 0.4, textTransform: 'uppercase' },
+  title: { color: colors.primaryDark, fontSize: 22, lineHeight: 28, fontWeight: '700', marginTop: 6 },
+  body: { color: colors.textBody, fontSize: 15, lineHeight: 22, marginTop: 8 },
+  dots: { flexDirection: 'row', gap: 7, marginTop: 18 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.line },
   dotActive: { backgroundColor: colors.brand, width: 22 },
-  actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%', marginTop: 22 },
+  actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 18 },
   skipBtn: { paddingVertical: 10, paddingHorizontal: 4 },
   skipText: { color: colors.muted, fontSize: 14, fontWeight: '600' },
   navBtns: { flexDirection: 'row', alignItems: 'center', gap: 10 },

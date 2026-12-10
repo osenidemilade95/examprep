@@ -24,6 +24,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import ProfileAvatar from '../components/ProfileAvatar';
 import { pickProfilePhoto, clearProfilePhoto, loadProfilePhoto } from '../services/profilePhoto';
 import { checkForUpdate, downloadAndInstall, currentVersion } from '../services/appUpdate';
+import { registerTourAnchor } from '../components/AppTour';
 import { APP_DOWNLOAD_LINK } from '../services/links';
 
 export default function SettingsScreen({ navigation }) {
@@ -107,8 +108,8 @@ export default function SettingsScreen({ navigation }) {
     if (next.enabled) await scheduleDailyReminder(next.hour, next.minute);
   };
 
-  const Row = ({ label, sublabel, onPress, first }) => (
-    <TouchableOpacity style={[styles.row, first && styles.rowFirst]} onPress={onPress} activeOpacity={0.8} accessibilityRole="button">
+  const Row = ({ label, sublabel, onPress, first, onLayout }) => (
+    <TouchableOpacity onLayout={onLayout} style={[styles.row, first && styles.rowFirst]} onPress={onPress} activeOpacity={0.8} accessibilityRole="button">
       <View style={{ flex: 1 }}>
         <Text style={styles.rowLabel}>{label}</Text>
         {sublabel ? <Text style={styles.rowSub}>{sublabel}</Text> : null}
@@ -182,7 +183,7 @@ export default function SettingsScreen({ navigation }) {
         <Row label="Syllabus" sublabel="Browse subjects and topics" onPress={() => navigation.navigate('Syllabus')} />
         <Row label="Exam and subjects" sublabel="Change your exam or subjects (JAMB max 4)" onPress={() => navigation.navigate('Onboarding', { fromSettings: true })} />
         <Row label="Privacy policy" sublabel="How ExamPrep NG handles your data" onPress={() => navigation.navigate('PrivacyPolicy')} />
-        <Row label="Replay app tour" sublabel="See the quick tour again" onPress={() => replayTour?.()} />
+        <Row label="Replay app tour" sublabel="See the quick tour again" onPress={() => replayTour?.()} onLayout={(e) => registerTourAnchor('settings-tour', e.nativeEvent.layout)} />
         <Row label="Check for updates" sublabel={`You're on v${currentVersion()}`} onPress={async () => {
           const found = await checkForUpdate({ force: true });
           if (!found) { Alert.alert('Up to date', `ExamPrep NG v${currentVersion()} is the latest version.`); return; }

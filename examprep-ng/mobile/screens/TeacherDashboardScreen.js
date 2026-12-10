@@ -7,6 +7,7 @@ import { teacherAPI, unwrapList } from '../services/api';
 import { nameOf } from '../services/ui';
 import { AuthContext, useTabBarScroll } from '../App';
 import { formatDateTime, isApprovedTeacher, modeLabel, plural, shareJoinCode } from '../services/teacher';
+import { registerTourAnchor } from '../components/AppTour';
 
 export default function TeacherDashboardScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
@@ -64,7 +65,7 @@ export default function TeacherDashboardScreen({ navigation }) {
       <Text style={styles.title}>Dashboard</Text>
       <Text style={styles.subtext}>Manage your classes, assignments, and student performance.</Text>
 
-      <View style={styles.stats}>
+      <View style={styles.stats} onLayout={(e) => registerTourAnchor('teacher-classes', e.nativeEvent.layout)}>
         <Stat label="Classes" value={classes.length} icon="school-outline" colors={colors} styles={styles} />
         <Stat label="Students" value={totalStudents} icon="people-outline" colors={colors} styles={styles} />
       </View>
@@ -90,10 +91,10 @@ export default function TeacherDashboardScreen({ navigation }) {
 
       <View style={styles.actions}>
         <Action title="Create Class" icon="people-circle-outline" onPress={() => navigation.navigate('CreateClass')} colors={colors} styles={styles} />
-        <Action title="Create Assignment" icon="add-circle-outline" onPress={() => navigation.navigate('CreateAssignment', { classes })} colors={colors} styles={styles} />
+        <Action title="Create Assignment" icon="add-circle-outline" onPress={() => navigation.navigate('CreateAssignment', { classes })} colors={colors} styles={styles} onLayout={(e) => registerTourAnchor('teacher-assign', e.nativeEvent.layout)} />
       </View>
       <View style={[styles.actions, { marginTop: -6 }]}>
-        <Action title="Student Performance" icon="bar-chart-outline" onPress={() => navigation.navigate('StudentPerformance', { classes })} colors={colors} styles={styles} />
+        <Action title="Student Performance" icon="bar-chart-outline" onPress={() => navigation.navigate('StudentPerformance', { classes })} colors={colors} styles={styles} onLayout={(e) => registerTourAnchor('teacher-results', e.nativeEvent.layout)} />
       </View>
 
       <Text style={styles.section}>Your classes</Text>
@@ -118,8 +119,8 @@ export default function TeacherDashboardScreen({ navigation }) {
 function Stat({ label, value, icon, colors, styles }) {
   return <View style={styles.statCard}><View style={styles.statIcon}><Ionicons name={icon} size={18} color={colors.brand} /></View><Text style={styles.statValue}>{value}</Text><Text style={styles.statLabel}>{label}</Text></View>;
 }
-function Action({ title, icon, onPress, colors, styles }) {
-  return <TouchableOpacity style={styles.actionCard} onPress={onPress} activeOpacity={0.85}><Ionicons name={icon} size={22} color={colors.brand} /><Text style={styles.actionText}>{title}</Text></TouchableOpacity>;
+function Action({ title, icon, onPress, colors, styles, onLayout }) {
+  return <TouchableOpacity onLayout={onLayout} style={styles.actionCard} onPress={onPress} activeOpacity={0.85}><Ionicons name={icon} size={22} color={colors.brand} /><Text style={styles.actionText}>{title}</Text></TouchableOpacity>;
 }
 
 const makeStyles = (colors) => StyleSheet.create({

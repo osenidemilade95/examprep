@@ -11,6 +11,7 @@ import { radius, spacing, type, useScreenTheme } from '../theme';
 import { useEnterAnimation, useReducedMotion } from '../motion';
 import BrandMark from '../components/BrandMark';
 import ProfileAvatar from '../components/ProfileAvatar';
+import { registerTourAnchor } from '../components/AppTour';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { computeStreak, sessionDateOf, daysUntil } from '../services/streaks';
 
@@ -130,7 +131,11 @@ export default function DashboardScreen({ navigation }) {
     <ScrollView style={styles.root} contentContainerStyle={styles.content} onScroll={onScroll} onScrollEventThrottle={16}>
       <Animated.View style={{ opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.navigate('Settings')} accessibilityLabel="Open your profile in Settings">
+        <TouchableOpacity
+          onPress={() => navigation.navigate('Settings')}
+          accessibilityLabel="Open your profile in Settings"
+          onLayout={(e) => registerTourAnchor('dash-avatar', e.nativeEvent.layout)}
+        >
           <ProfileAvatar user={user} size={44} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 12 }}>
@@ -144,7 +149,7 @@ export default function DashboardScreen({ navigation }) {
         ) : null}
       </View>
 
-      <View style={styles.heroCard}>
+      <View style={styles.heroCard} onLayout={(e) => registerTourAnchor('dash-hero', e.nativeEvent.layout)}>
         <View style={styles.heroTop}>
           <View style={styles.heroBadge}><Text style={styles.heroBadgeText}>Ready to practice</Text></View>
           <BrandMark width={110} height={28} />
@@ -180,7 +185,7 @@ export default function DashboardScreen({ navigation }) {
       ) : null}
 
       {usage ? (
-        <View style={styles.usageCard}>
+        <View style={styles.usageCard} onLayout={(e) => registerTourAnchor('dash-today', e.nativeEvent.layout)}>
           <Text style={styles.usageTitle}>Today</Text>
           {isPro ? (
             <Text style={styles.usageLine}>Pro plan: no daily limits. {usage.mocks?.started || 0} mock(s) started today.</Text>
