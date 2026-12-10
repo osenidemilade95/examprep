@@ -15,7 +15,7 @@ import { authAPI, catalogAPI, unwrap, unwrapList } from '../services/api';
 import { needsStudentOnboarding } from '../services/authGate';
 import FigmaButton from '../components/FigmaButton';
 import BrandMark from '../components/BrandMark';
-import { idOf } from '../services/ui';
+import { idOf, nameOf } from '../services/ui';
 
 const JAMB_LOGO = require('../assets/jamb-logo.png');
 const WAEC_LOGO = require('../assets/waec-logo.png');
