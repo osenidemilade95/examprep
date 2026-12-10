@@ -27,7 +27,7 @@ import { pickProfilePhoto, clearProfilePhoto, loadProfilePhoto } from '../servic
 export default function SettingsScreen({ navigation }) {
   const { colors, styles } = useScreenTheme(makeStyles);
   const { mode: themeMode, resolvedMode, setMode: setThemeMode } = useTheme();
-  const { user, confirmLogout } = useContext(AuthContext);
+  const { user, confirmLogout, replayTour } = useContext(AuthContext);
   const onScroll = useTabBarScroll();
   const isStudent = user?.role === 'student';
   const isPro = user?.plan_tier === 'pro';
@@ -180,6 +180,7 @@ export default function SettingsScreen({ navigation }) {
         <Row label="Syllabus" sublabel="Browse subjects and topics" onPress={() => navigation.navigate('Syllabus')} />
         <Row label="Exam and subjects" sublabel="Change your exam or subjects (JAMB max 4)" onPress={() => navigation.navigate('Onboarding', { fromSettings: true })} />
         <Row label="Privacy policy" sublabel="How ExamPrep NG handles your data" onPress={() => navigation.navigate('PrivacyPolicy')} />
+        <Row label="Replay app tour" sublabel="See the quick tour again" onPress={() => replayTour?.()} />
       </View>
       ) : null}
 

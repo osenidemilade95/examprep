@@ -53,6 +53,8 @@ import AdminSettingsScreen from './screens/AdminSettingsScreen';
 import PrivacyPolicyScreen from './screens/PrivacyPolicyScreen';
 import AcceptInviteScreen from './screens/AcceptInviteScreen';
 import VerifyEmailScreen from './screens/VerifyEmailScreen';
+import AppTour from './components/AppTour';
+import { hasSeenTour, markTourSeen } from './services/tour';
 import SimpleInfoScreen from './screens/SimpleInfoScreen';
 import CreateClassScreen from './screens/CreateClassScreen';
 import TeacherLoginScreen from './screens/TeacherLoginScreen';
@@ -306,6 +308,8 @@ function AppShell() {
   const [isOffline, setIsOffline] = useState(false);
   const [flash, setFlash] = useState('');
   const [sessionActive, setSessionActive] = useState(false);
+  const [tourVisible, setTourVisible] = useState(false);
+  const tourReplayRef = useRef(0);
   // Like the web: warn after 15 idle minutes, log out 1 minute later
   const lastActivityRef = useRef(Date.now());
   const idleOpenRef = useRef(false);
@@ -542,6 +546,21 @@ function AppShell() {
     );
   }
 
+  useEffect(() => {
+    if (!user || loading) return undefined;
+    let active = true;
+    (async () => {
+      const seen = await hasSeenTour(user.role);
+      if (active && !seen) setTourVisible(true);
+    })();
+    return () => { active = false; };
+  }, [user, loading]);
+
+  const closeTour = useCallback(async () => {
+    setTourVisible(false);
+    await markTourSeen(user?.role);
+  }, [user?.role]);
+
   const authValue = {
     login,
     logout,
@@ -554,6 +573,7 @@ function AppShell() {
     sessionActive,
     setSessionActive,
     API_URL,
+    replayTour: () => setTourVisible(true),
   };
 
   if (!user) {
@@ -683,6 +703,7 @@ function AppShell() {
               </Stack.Navigator>
               </AppErrorBoundary>
             </NavigationContainer>
+          <AppTour visible={tourVisible} role={user?.role} onDone={closeTour} />
           </View>
           <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.ink} />
           {idleBox}
